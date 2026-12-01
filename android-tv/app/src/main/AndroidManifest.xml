@@ -64,6 +64,19 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
+            <!-- The board can be the box's home screen (a synagogue display shows
+                 nothing else): made so on a box by `tv-control.mjs kiosk`, which
+                 gives it Android's home role and switches the TV launcher off.
+                 Then the Home button, the end of the boot and every exit from the
+                 board come back to the board - not the launcher's apps and films.
+                 On a box that is not set so, the TV launcher keeps the role and
+                 nothing changes. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
         </activity>
 
         <!-- Restores the board after a power cut. `directBootAware` lets it run

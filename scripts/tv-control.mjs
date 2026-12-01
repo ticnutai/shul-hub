@@ -29,6 +29,8 @@
  *   node scripts/tv-control.mjs setup                  autostart + updates + signage, for a screen already out there
  *   node scripts/tv-control.mjs updates                let the app install its own updates
  *   node scripts/tv-control.mjs signage                stop Android's screensaver covering the board
+ *   node scripts/tv-control.mjs kiosk                  the board is the home screen: nothing else on the TV (needs app 1.42+)
+ *   node scripts/tv-control.mjs unkiosk                the TV's own home screen back
  *
  * Device: the single device in `adb devices`, or TV_ADB=192.168.33.10:41289.
  * The wireless-debugging port changes when the TV reboots; if nothing is
@@ -41,6 +43,8 @@ import path from "node:path";
 import os from "node:os";
 
 const APP_ID = process.env.TV_APP_ID || "com.ticnutai.bsr3synagogue.tv";
+/** The home screens a TV box comes with, switched off in kiosk mode. */
+const LAUNCHERS = ["com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx", "com.android.tv.launcher"];
 const CDP_PORT = Number(process.env.TV_CDP_PORT || 9222);
 const DEFAULT_APK = "android-tv/app/build/outputs/apk/release/app-release.apk";
 
@@ -373,6 +377,35 @@ const commands = {
    * For the boxes already on walls: the same two steps the install now does,
    * so an existing screen can be brought up to them in one command.
    */
+  /**
+   * The board as the box's home screen: a synagogue's display that shows
+   * nothing else. The board takes Android's home role (its HOME activity,
+   * app 1.42+) and the TV launcher is switched off - so the end of a boot, the
+   * Home button and any exit from the board all come back to the board, never
+   * to the launcher's rows of apps and films. Undone by `unkiosk`.
+   */
+  async kiosk() {
+    const resolve = () => shell("cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN").split(/\n/).pop();
+    if (!shell(`cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME`).includes(APP_ID)) {
+      die("the installed app cannot be the home screen yet - install 1.42 or later first");
+    }
+    shell(`cmd role add-role-holder android.app.role.HOME ${APP_ID}`);
+    for (const launcher of LAUNCHERS) {
+      if (shell(`pm list packages ${launcher}`).includes(`package:${launcher}`)) shell(`pm disable-user --user 0 ${launcher}`);
+    }
+    const home = resolve();
+    if (!home.startsWith(APP_ID)) die(`the home screen is still ${home}`);
+    console.log(`the board is the home screen (${home}); the TV launcher is off`);
+  },
+
+  async unkiosk() {
+    for (const launcher of LAUNCHERS) {
+      if (shell(`pm list packages ${launcher}`).includes(`package:${launcher}`)) shell(`pm enable --user 0 ${launcher}`);
+    }
+    shell(`cmd role remove-role-holder android.app.role.HOME ${APP_ID}`);
+    console.log("the TV's own home screen is back");
+  },
+
   async setup() {
     await commands.autostart();
     await commands.updates();
