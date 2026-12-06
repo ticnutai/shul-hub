@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { jerusalemDateKey } from "@community/lib/minyan-time";
 import { specialDayByKey } from "@community/lib/specialDays";
+import { boardPageChoices } from "@/tv/alongside";
 import { BLOCK_BY_ID } from "@/tv/blocks";
 import type { TvConfig } from "@/tv/config";
 import { findDesign } from "@/tv/designs";
@@ -44,8 +45,8 @@ type Edit = (key: string, update: (c: TvConfig) => TvConfig) => void;
 const WEEKDAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
 const DISPLAY_LABELS: Record<Occasion["display"], { name: string; note: string }> = {
-  hold: { name: "מחליף את הלוח", note: "כל עוד המועד נמשך, רק המסך שלו מוצג" },
-  turns: { name: "מתחלף עם הלוח", note: "מסך המועד ומסכי הלוח הרגילים לפי התור" },
+  hold: { name: "רק מסך המועד", note: "ברירת המחדל: כל עוד המועד נמשך, רק המסך שלו מוצג - עם זמני התפילות והתוספות" },
+  turns: { name: "מסך המועד ועמודים מהלוח", note: "מסך המועד ועמודי הלוח שתסמנו, לפי התור" },
   off: { name: "בלי מסך משלו", note: "רק פס בתחתית, אם סימנתם אותו למטה" },
 };
 
@@ -456,10 +457,17 @@ function OccasionDialog({
               <label key={d} className="flex items-center gap-2">
                 <input type="radio" name="display" checked={o.display === d} onChange={() => onPatch({ display: d })} aria-label={DISPLAY_LABELS[d].name} />
                 <b>{DISPLAY_LABELS[d].name}</b>
+                {d === "hold" && <span className="rounded bg-muted px-1.5 text-[10px]">ברירת מחדל</span>}
                 <span className="text-[11px] text-muted-foreground">{DISPLAY_LABELS[d].note}</span>
               </label>
             ))}
             </div>
+            {o.display === "turns" && <AlongsidePicker occasion={o} config={config} onPatch={onPatch} />}
+            {o.display !== "hold" && (
+              <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => onPatch({ display: "hold", alongside: undefined })}>
+                חזרה לברירת המחדל: רק מסך המועד
+              </Button>
+            )}
             <div className="pt-1">
               <SwitchRow
                 label="גם פס בתחתית המסכים הרגילים (השם והזמנים)"
@@ -722,5 +730,41 @@ function OccasionDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Which of the board's pages take turns with the occasion's screen
+ * (alongside.ts): one, several or all of them - "בחר הכל", "נקה הכל". None
+ * ticked is the occasion's screen alone, as the default ("רק מסך המועד").
+ */
+function AlongsidePicker({ occasion: o, config, onPatch }: { occasion: Occasion; config: TvConfig; onPatch: (p: Partial<Occasion>) => void }) {
+  const choices = boardPageChoices(config);
+  if (!choices.length) return <Hint>ללוח יש עמוד אחד - הוא יתחלף עם מסך המועד.</Hint>;
+  const ticked = new Set(o.alongside ?? choices.map((c) => c.id));
+  const set = (ids: string[]) =>
+    ids.length ? onPatch({ display: "turns", alongside: ids.length === choices.length ? undefined : ids }) : onPatch({ display: "hold", alongside: undefined });
+  return (
+    <div className="space-y-1 rounded-md border p-2" data-testid="occasion-alongside">
+      <div className="flex items-center gap-2 text-xs">
+        <span className="font-medium">אילו עמודים מהלוח יתחלפו עם מסך המועד</span>
+        <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => set(choices.map((c) => c.id))}>בחר הכל</Button>
+        <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => set([])}>נקה הכל</Button>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {choices.map((c) => (
+          <label key={c.id} className="flex items-center gap-1.5 text-sm">
+            <input
+              type="checkbox"
+              checked={ticked.has(c.id)}
+              onChange={(ev) => set(choices.map((x) => x.id).filter((id) => (id === c.id ? ev.target.checked : ticked.has(id))))}
+              aria-label={c.name}
+            />
+            {c.name}
+          </label>
+        ))}
+      </div>
+      <Hint>מסמנים עמוד אחד או כמה. "נקה הכל" - רק מסך המועד.</Hint>
+    </div>
   );
 }

@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AutoScroll } from './AutoScroll';
 import { OverflowContext } from './overflowContext';
 import { textLook, turnOf, wraps, type BoardElement, type ElementScroll } from './elements';
 import {useDeadlines, DeadlineCard} from './DeadlineContext';
 import { useFitLine } from './useFitLine';
 import { useFitText } from './useFitText';
+import { useFitList } from './useFitList';
 import { DEFAULT_NEXT_MARK, fadesPast, pastOpacity, inkOn, markAlpha, markColour, nextRow, tint, nextRowStyle, rowPast } from './nextMark';
 import { jerusalemMinutes } from './useBoardData';
 import { listPage, useListPaging } from './listPaging';
@@ -20,6 +21,10 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const e = turns && data ? { ...element, binding: turns[turnOf(turns.length, element.alternateSeconds, data.now)] } : element;
   const deadlines=useDeadlines();
   const paging = useListPaging();
+  // Rows taken off each page of a list that does not fit even at its smallest (useFitList): the rest go to the next page.
+  const [fewer, setFewer] = useState(0);
+  const day = data?.now.toDateString();
+  useEffect(() => setFewer(0), [e.id, e.fontSize, e.width, e.height, e.rowsPerPage, e.binding, day]);
   const countdown=deadlines[0];
   const look = textLook(e);
   const style: CSSProperties = { width: '100%', height: '100%', fontSize: `${e.fontSize}cqh`, ...look };
@@ -45,13 +50,16 @@ export function BoundElement({ element }: { element: BoardElement }) {
       {!rows.length && <span style={{ margin: 'auto', fontSize: '.65em' }}>זמני השבת</span>}
     </div>;
   }
-  if (e.binding === 'shabbatTitle') return wraps(e) ? <WrapText binding={e.binding} text={data.shabbatTitle ?? 'שבת קודש'} e={e} lineHeight={1.2} /> : <FitLine binding={e.binding} text={data.shabbatTitle ?? 'שבת קודש'} e={e} />;
+  if (e.binding === 'shabbatTitle') return wraps(e) ? <FitWrap binding={e.binding} text={data.shabbatTitle ?? 'שבת קודש'} e={e} lineHeight={1.2} /> : <FitLine binding={e.binding} text={data.shabbatTitle ?? 'שבת קודש'} e={e} />;
   // The date is one line, always whole: broken, its second half fell below the frame and was not seen.
   // It may go a little smaller than other lines, for a long date in a kit's narrow plate.
   if(e.binding==='date') return <FitLine binding={e.binding} text={data.date ?? ''} e={e} floor={0.35} />;
-  if(e.binding==='title'||e.binding==='occasion'||e.binding==='parasha'||e.binding==='dafYomi'||e.binding==='amudYomi'||e.binding==='seasonal') return wraps(e) ? <WrapText binding={e.binding} text={data[e.binding] ?? ''} e={e} lineHeight={1.2} /> : <FitLine binding={e.binding} text={data[e.binding] ?? ''} e={e} />;
+  if(e.binding==='title'||e.binding==='occasion'||e.binding==='parasha'||e.binding==='dafYomi'||e.binding==='amudYomi'||e.binding==='seasonal') return wraps(e) ? <FitWrap binding={e.binding} text={data[e.binding] ?? ''} e={e} lineHeight={1.2} /> : <FitLine binding={e.binding} text={data[e.binding] ?? ''} e={e} />;
   if((e.binding==='footer'||e.binding==='announcements') && e.scroll) return <Scrolling mode={e.scroll}><div data-content-binding={e.binding} dir="rtl" style={{ display: 'grid', alignItems: 'center', justifyItems: justify(e), whiteSpace: 'pre-wrap', lineHeight: 1.4, fontSize: `${e.fontSize}cqh`, ...look }}>{data[e.binding]}</div></Scrolling>;
-  if(e.binding==='footer'||e.binding==='announcements') return wraps(e) ? <WrapText binding={e.binding} text={data[e.binding] ?? ''} e={e} lineHeight={1.4} /> : <FitBlock binding={e.binding} text={data[e.binding] ?? ''} e={e} />;
+  if(e.binding==='announcements' && !wraps(e)) return <Notices text={data.announcements ?? ''} e={e} />;
+  // The day's line, too long on a day with much to say (Rosh Chodesh in Chanukah): its parts in turns.
+  if(e.binding==='footer' && !wraps(e) && !e.scroll) return <Notices binding="footer" split={/ {3}· {3}/} text={data.footer ?? ''} e={e} />;
+  if(e.binding==='footer'||e.binding==='announcements') return wraps(e) ? <FitWrap binding={e.binding} text={data[e.binding] ?? ''} e={e} lineHeight={1.4} /> : <FitBlock binding={e.binding} text={data[e.binding] ?? ''} e={e} />;
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(data.now);
   if (e.binding === 'clock') return <div data-content-binding="clock" dir="ltr" style={{ ...style, display: 'grid', placeItems: 'center' }}>{parts}</div>;
   if (e.binding === 'analog') {
@@ -63,7 +71,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
     </svg>;
   }
   const rows = e.binding === 'prayers' ? data.prayers : e.binding==='zmanim' ? (data.zmanim??[]).filter((_,i)=>e.zmanKeys?e.zmanKeys.includes(data.zmanKeys?.[i] as NonNullable<BoardElement['zmanKeys']>[number]):!data.hiddenZmanKeys?.includes(data.zmanKeys?.[i]??'')) : data.lessons;
-  const count=e.rowsPerPage??3;
+  const count=Math.max(1,(e.rowsPerPage??3)-fewer);
   // Scrolling, every row is on the track, each the height a page would give it; paging, a page at a time.
   const scrolling = Boolean(e.scroll) && rows.length > count;
   // Pages as even as they can be: 13 times on pages of 6 were 6, 6 and a lone 1.
@@ -77,15 +85,72 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const page = scrolling ? 0 : listPage(pages, per, next, data.now, paging, e.pageSeconds ?? 15);
   // What is over, faded - its own setting, apart from the mark (nextMark.ts fadesPast).
   const dim = fadesPast(mark);
-  const list = <div data-content-binding={e.binding} dir="rtl" style={{ ...style, display: 'flex', flexDirection: 'column', ...(scrolling ? { height: 'auto' } : {}) }}>
+  const list = <FitList fit={!scrolling} fitKey={`${page}|${next}|${rows.length}|${e.fontSize}|${e.font}|${count}`} onFloor={count > 1 ? () => setFewer((f) => f + 1) : undefined} binding={e.binding} style={{ ...style, display: 'flex', flexDirection: 'column', ...(scrolling ? { height: 'auto' } : { fontSize: `calc(${e.fontSize}cqh * var(--rows-fit, 1))` }) }}>
     {(scrolling ? rows : rows.slice(page * per, page * per + per)).map((row, i) => { const [label,time]=row; const at = scrolling ? i : page * per + i; const isNext = at === next; const key=e.binding==='zmanim'?data.zmanKeys?.[data.zmanim!.indexOf(row)]:undefined; return <div key={key??i} data-zman={key} data-next={isNext || undefined} className={deadlines.some(a=>a.event===key)?'tv-zman-warning':undefined} style={{ flex: scrolling ? `0 0 ${e.height / count}cqh` : `0 0 ${100/count}%`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1cqw', lineHeight: 1.2, position: 'relative', ...(isNext ? nextRowStyle(mark, e.color) : dim && rowPast(time, nowMin) ? { opacity: pastOpacity(mark) } : {}) }}>
       {isNext && mark.shape === 'badge' && <span data-next-badge style={{ flexShrink: 0, background: tint(markColour(mark, e.color), markAlpha(mark)), color: inkOn(markColour(mark, e.color)), borderRadius: '0.6cqh', padding: '0 0.6cqw', fontSize: '.6em', lineHeight: 1.5 }}>הבא</span>}
       {isNext && mark.shape === 'dot' && <span data-next-dot className="tv-next-dot" style={{ flexShrink: 0, width: '0.7em', height: '0.7em', borderRadius: '50%', background: tint(markColour(mark, e.color), markAlpha(mark)) }} />}
       {e.binding==='lessons' ? <><span style={{minWidth:0}}>{label.split(' · ')[0]}<small style={{display:'block',fontSize:'.72em',fontWeight:400,marginTop:'.4cqh'}}>{label.split(' · ').slice(1).join(' · ')}</small></span><span style={{flexShrink:0,textAlign:'left'}}><b dir="ltr">{time.split(' · ')[0]}</b><small style={{display:'block',fontSize:'.65em',fontWeight:400}}>{time.split(' · ').slice(1).join(' · ')}</small></span></> : <>{wraps(e) ? <span style={{ flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.1 }}>{label}</span> : <FitLabel text={label} />}<b dir="ltr" style={{ whiteSpace: 'nowrap' }}>{time}</b></>}
     </div>;})}
     {!rows.length && <span style={{ margin: 'auto', fontSize: '.65em' }}>{e.binding==='zmanim'?'לא נבחרו זמני יום':`לא הוגדרו ${e.binding === 'prayers' ? 'תפילות להיום' : 'שיעורים להיום'}`}</span>}
-  </div>;
+  </FitList>;
   return scrolling ? <Scrolling mode={e.scroll!}>{list}</Scrolling> : list;
+}
+
+/**
+ * A list's rows, all inside the frame (useFitList): made smaller together
+ * when one of them - the "הבא" row, a long name - would run out of its share.
+ * A list that scrolls is not fitted: it moves instead.
+ */
+function FitList({ fit, fitKey, onFloor, binding, style, children }: { fit: boolean; fitKey: string; onFloor?: () => void; binding?: string; style: CSSProperties; children: ReactNode }) {
+  const ref = useFitList<HTMLDivElement>(fitKey, fit, onFloor);
+  return <div ref={ref} data-content-binding={binding} dir="rtl" style={style}>{children}</div>;
+}
+
+/**
+ * Live words broken into lines - what the prayer adds, the name, the day -
+ * made smaller until they fit the box, never cut at its edge: the gabbai
+ * does not write them, so cannot shorten them (useFitText). The gabbai's
+ * own wrapped text stays at its size (WrapText), and the editor warns.
+ */
+function FitWrap({ binding, text, e, lineHeight }: { binding?: string; text: string; e: BoardElement; lineHeight: number }) {
+  const ref = useFitText<HTMLDivElement>(`${text}|${e.fontSize}|${e.font}|${e.weight}`);
+  return (
+    <div
+      ref={ref}
+      data-content-binding={binding}
+      data-wrap="true"
+      dir="rtl"
+      style={{ width: '100%', height: '100%', display: 'grid', alignItems: 'center', justifyItems: 'stretch', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', overflow: 'hidden', lineHeight, ...textLook(e), fontSize: `calc(${e.fontSize}cqh * var(--fit, 1))` }}
+    >
+      {text}
+    </div>
+  );
+}
+
+/**
+ * The notices in a frame of their own, whole and inside it: all together,
+ * made smaller to fit; when they do not fit even so, one at a time, in turns;
+ * and one that is still too long for its frame moves up slowly (AutoScroll)
+ * rather than being cut at the edge. A long notice in a kit's small panel ran
+ * out of it (all the kits, 7.12.2026).
+ */
+function Notices({ text, e, binding = 'announcements', split = /\n\n/ }: { text: string; e: BoardElement; binding?: 'announcements' | 'footer'; split?: RegExp }) {
+  const data = useContext(Context);
+  const notices = text.split(split);
+  const [paged, setPaged] = useState<string | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  const turn = paged === text && notices.length > 1 && data ? turnOf(notices.length, 20, data.now) : -1;
+  const shown = turn >= 0 ? notices[turn] : text;
+  if (moving === shown) {
+    return (
+      <OverflowContext.Provider value={{ mode: 'pause', speed: 'slow', still: false }}>
+        <AutoScroll>
+          <div data-content-binding={binding} dir="rtl"style={{ whiteSpace: 'pre-wrap', lineHeight: 1.4, ...textLook(e), fontSize: `${e.fontSize * 0.6}cqh` }}>{shown}</div>
+        </AutoScroll>
+      </OverflowContext.Provider>
+    );
+  }
+  return <FitBlock key={shown} binding={binding} text={shown} e={e} onSpill={() => (turn < 0 && notices.length > 1 ? setPaged(text) : setMoving(shown))} />;
 }
 
 /**
@@ -146,8 +211,16 @@ export function WrapText({ binding, text, e, lineHeight }: { binding?: string; t
  * as the notice cards of the ordinary board are. A long notice used to run
  * out of its frame and over the part below it.
  */
-function FitBlock({ binding, text, e }: { binding: string; text: string; e: BoardElement }) {
+function FitBlock({ binding, text, e, onSpill }: { binding: string; text: string; e: BoardElement; onSpill?: () => void }) {
   const ref = useFitText<HTMLDivElement>(`${text}|${e.font}|${e.weight}`);
+  // Still taller than its box at the smallest size: told, so the notices can take turns or move (Notices).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !onSpill) return;
+    const check = () => { if (el.scrollHeight - el.clientHeight > 1) onSpill(); };
+    check();
+    void document.fonts?.ready.then(check).catch(() => {});
+  });
   return (
     <div
       ref={ref}

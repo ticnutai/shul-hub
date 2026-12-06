@@ -1,4 +1,6 @@
-import { useContext, useMemo, type CSSProperties } from "react";
+import { useFitLine } from "./useFitLine";
+import { AutoScroll } from "./AutoScroll";
+import { useContext, useMemo, type CSSProperties, type ReactNode } from "react";
 import { ClockContext } from "./clockContext";
 import {useDeadlines, DeadlineCard} from './DeadlineContext';
 import type { Announcement, Shiur } from "@community/lib/data";
@@ -204,7 +206,7 @@ function PrayerPanel({
               }${r.cancelled ? " is-cancelled" : ""}${r.overridden ? " is-today-only" : ""}`}
               {...edit.attr(`minyan:${r.minyan.id}`)}
             >
-              <span className="tv-dash-name">
+              <FitName fitKey={`${r.minyan.label}|${i === nextIndex}|${r.note ?? ""}`}>
                 <span {...edit.attr(`minyan:${r.minyan.id}:label`)}>{r.minyan.label}</span>
                 {i === nextIndex && <span className="tv-badge">הבא</span>}
                 {/* A one-day exception says so on the line itself. Somebody
@@ -214,7 +216,7 @@ function PrayerPanel({
                 {r.cancelled && <span className="tv-badge is-warn">מבוטל היום</span>}
                 {r.overridden && !r.cancelled && <span className="tv-badge is-warn">היום בלבד</span>}
                 {r.note && <small className="tv-dash-sub">{r.note}</small>}
-              </span>
+              </FitName>
               <span className="tv-dash-time">{r.time}</span>
             </li>
           ))}
@@ -252,6 +254,8 @@ function ShiurimPanel({ items, now }: { items: Shiur[]; now: Date }) {
       {items.length === 0 ? (
         <p className="tv-empty">אין שיעורים היום</p>
       ) : (
+        // What does not fit moves slowly (the board's "גלילה"), as the medallion's lists do, rather than a row cut in half.
+        <AutoScroll>
         <ul className="tv-dash-list">
           {items.slice(0, 6).map((s, i) => {
             const isAmud = AMUD_SHIUR.test(s.title ?? "");
@@ -282,6 +286,7 @@ function ShiurimPanel({ items, now }: { items: Shiur[]; now: Date }) {
             );
           })}
         </ul>
+        </AutoScroll>
       )}
     </div>
   );
@@ -369,7 +374,10 @@ export function DashboardStage({
             </h3>
             {featured ? (
               <div key={featured.id} className="tv-dash-ann-body">
-                <AnnouncementCard item={featured} />
+                {/* A notice longer than its panel moves slowly rather than being cut mid-line. */}
+                <AutoScroll>
+                  <AnnouncementCard item={featured} />
+                </AutoScroll>
               </div>
             ) : (
               <p className="tv-empty">אין הודעות כרגע</p>
@@ -466,5 +474,20 @@ export function SplitSide({
       )}
       <ZmanimPanel zmanim={zmanim} now={now} />
     </aside>
+  );
+}
+
+/**
+ * A minyan's name and its marks ("הבא", "מבוטל היום") on one line, made
+ * smaller to fit its column rather than ended with "...", which cut the "הבא"
+ * off a long name ("מנחה גדולה במניין השני...", 7.12.2026). Its own scale
+ * (--name-fit), apart from the list's.
+ */
+function FitName({ fitKey, children }: { fitKey: string; children: ReactNode }) {
+  const ref = useFitLine<HTMLSpanElement>(fitKey, 0, 0.45, "--name-fit");
+  return (
+    <span ref={ref} className="tv-dash-name" style={{ fontSize: "calc(1em * var(--name-fit, 1))" }}>
+      {children}
+    </span>
   );
 }

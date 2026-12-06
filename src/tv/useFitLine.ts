@@ -24,7 +24,8 @@ const STEP = 0.05;
  * smaller. A line that ends with "..." (FitLabel) is cut by the browser at a
  * single pixel, so it allows none.
  */
-export function useFitLine<T extends HTMLElement>(key: unknown, slack = 1, floor = FLOOR) {
+/** `prop`: the variable it sets - another name where a parent's "--fit" already scales the words (TvLayouts' FitName). */
+export function useFitLine<T extends HTMLElement>(key: unknown, slack = 1, floor = FLOOR, prop = "--fit") {
   const ref = useRef<T>(null);
   useEffect(() => {
     const el = ref.current;
@@ -32,11 +33,12 @@ export function useFitLine<T extends HTMLElement>(key: unknown, slack = 1, floor
     const breaker = createBreaker({ name: "התאמת שורה לרוחב", limit: 40, windowMs: 5_000, onTrip: () => observer.disconnect() });
     let measuring = false;
     const measure = () => {
-      el.style.setProperty("--fit", "1");
+      el.style.setProperty(prop, "1");
       let scale = 1;
-      while (scale > floor && el.scrollWidth - el.clientWidth > slack) {
+      // Across its box, and down it: a line taller than a low box stood out of it (ivory and sapphire layers, 7.12.2026).
+      while (scale > floor && (el.scrollWidth - el.clientWidth > slack || el.scrollHeight - el.clientHeight > 1)) {
         scale = Math.round((scale - STEP) * 100) / 100;
-        el.style.setProperty("--fit", String(scale));
+        el.style.setProperty(prop, String(scale));
       }
     };
     const fit = () => {

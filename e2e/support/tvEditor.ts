@@ -1,4 +1,6 @@
 import { expect, type Page, type Route } from "@playwright/test";
+import { normalizeTvConfig } from "../../src/tv/config";
+import { readOccasions } from "../../src/tv/occasions";
 
 /**
  * The editor, with its database answered from here.
@@ -118,7 +120,22 @@ const SHIURIM = [
 export async function serveEditor(
   page: Page,
   config: Record<string, unknown> = {},
-  { designView = "scroll", minyanim }: { designView?: "switch" | "scroll"; /** The day's minyanim, in place of the fixture's (fixed "HH:MM:SS", weekday). */ minyanim?: [string, string][] } = {},
+  {
+    designView = "scroll",
+    minyanim,
+    occasionsAsTheyAre = false,
+  }: {
+    designView?: "switch" | "scroll";
+    /** The day's minyanim, in place of the fixture's (fixed "HH:MM:SS", weekday). */
+    minyanim?: [string, string][];
+    /**
+     * The board's occasions with today's defaults. Otherwise a board that
+     * saved none takes turns with each day of the calendar, as it did before
+     * a day had the board to itself by default (alongside.ts) - so these
+     * specs, run on Chanukah or Rosh Chodesh, still find the board itself.
+     */
+    occasionsAsTheyAre?: boolean;
+  } = {},
 ): Promise<EditorServer> {
   /*
    * The design tab's topics: the specs of each topic's tools read them all
@@ -135,6 +152,14 @@ export async function serveEditor(
       /* no storage: the page's own default */
     }
   }, designView);
+  if (!occasionsAsTheyAre && !(Array.isArray(config.occasions) && config.occasions.length)) {
+    config = {
+      ...config,
+      occasions: readOccasions(normalizeTvConfig(config)).map((o) =>
+        o.display === "hold" && o.window !== "holy" && o.id !== "shabbat" ? { ...o, display: "turns" as const } : o,
+      ),
+    };
+  }
   let saved: Record<string, unknown> = config;
   let writes = 0;
   // The shared library (tv_library_items, tv_library_order): kept here, as the database would.

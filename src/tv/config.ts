@@ -875,7 +875,7 @@ export const DEFAULT_TV_CONFIG: TvConfig = {
   ],
   header: { parasha: true, dafYomi: true, logo: true },
   logos: [],
-  overflow: { mode: "off", speed: "slow" },
+  overflow: { mode: "pause", speed: "slow" },
   layouts: [],
   customBoxes: [],
   alerts: {
@@ -1587,7 +1587,8 @@ function normalizeStored(stored: unknown): TvConfig {
     layouts: normalizeLayouts(raw.layouts),
     customBoxes: normalizeCustomBoxes(raw.customBoxes),
     overflow: {
-      mode: isObj(raw.overflow) && ["pause", "loop"].includes(raw.overflow.mode as string) ? (raw.overflow.mode as "pause" | "loop") : "off",
+      // What does not fit its frame moves slowly, by default, rather than being cut (7.12.2026); "off" when a board chose it.
+      mode: isObj(raw.overflow) && ["pause", "loop", "off"].includes(raw.overflow.mode as string) ? (raw.overflow.mode as "pause" | "loop" | "off") : "pause",
       speed: isObj(raw.overflow) && raw.overflow.speed === "normal" ? "normal" : "slow",
     },
     customIllustrations,

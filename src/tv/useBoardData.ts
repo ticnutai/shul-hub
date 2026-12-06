@@ -14,6 +14,7 @@ import {
   type Settings,
   type Shiur,
 } from "@community/lib/data";
+import { allowedBoardPages } from "./alongside";
 import { useMemo } from "react";
 import { dayTypeFor, jerusalemDateKey, jerusalemWeekday, minyanNow, overridesFor, resolveCategoryDay, resolveDay, zmanimFor, type ResolvedMinyan } from "@community/lib/minyan-time";
 import { planWeek } from "@community/lib/week-schedule";
@@ -451,7 +452,14 @@ function withOccasions(board: BoardSlide[], built: BoardSlide[], config: TvConfi
     ];
   });
   const hold = shown.some((p) => pageDisplay(p) === "hold");
-  if (!hold) return [...board, ...slides];
+  if (!hold) {
+    // The board's screens the occasion chose to take turns with (alongside.ts); a board of parts chooses its pages in TvApp.
+    const allowed = allowedBoardPages(shown);
+    const beside = allowed && config.screenLayout !== "composition" && config.screens?.length
+      ? board.filter((s) => s.kind !== "composed" || allowed.has(s.screen.id))
+      : board;
+    return [...beside, ...slides];
+  }
   // The ordinary screens are put aside, not what is in them: a kit worn on the occasion's screen still lists the day's prayers and shiurim.
   const content = built.filter((s) => s.kind === "prayer" || s.kind === "shiurim");
   return content.length ? slides.map((s) => (s.kind === "occasion" ? { ...s, content } : s)) : slides;

@@ -1,3 +1,4 @@
+import { allowedBoardPages } from "./alongside";
 import { boardConfig } from "./boardConfig";
 import { inlineVariableImages } from "./snapshotImages";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -224,7 +225,12 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
   // the ordinary screens in theirs (occasions.ts `designOn`).
   const occasionSlideId = slide?.id.startsWith("occasion:") ? slide.id : null;
   // A board of parts with pages: the page whose turn it is, read off the clock (partPages.ts).
-  const page = pageAt(config, now);
+  // While an occasion takes turns with some of the pages only (alongside.ts), only those.
+  const allowedPages = useMemo(
+    () => allowedBoardPages(slides.flatMap((s) => (s.kind === "occasion" ? [s.page] : []))),
+    [slides],
+  );
+  const page = pageAt(config, now, allowedPages);
   const drawConfig = useMemo<TvConfig>(
     () =>
       occasionSlideId

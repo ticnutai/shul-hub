@@ -151,10 +151,25 @@ export function setPage(c: TvConfig, i: number, patch: { name?: string; seconds?
   return list.length < 2 ? { ...c, partPages: [list[0].page] } : rebuild(c, list);
 }
 
-/** The page on the wall now: the same on every screen, read off the clock. */
-export function pageAt(c: TvConfig, now: Date): number {
-  const pages = readPages(c);
-  if (pages.length < 2) return 0;
+/**
+ * The page on the wall now: the same on every screen, read off the clock.
+ * `allowed`: only these pages (by id) take their turns - those an occasion on
+ * now chose to show beside it (alongside.ts).
+ */
+export function pageAt(c: TvConfig, now: Date, allowed?: Set<string> | null): number {
+  const all = readPages(c);
+  if (all.length < 2) return 0;
+  const pages = allowed ? all.filter((p) => allowed.has(p.id)) : all;
+  if (!pages.length) return 0;
+  if (pages.length < all.length) {
+    const total = pages.reduce((s, p) => s + p.seconds, 0);
+    let t = Math.floor(now.getTime() / 1000) % total;
+    for (const p of pages) {
+      if (t < p.seconds) return all.indexOf(p);
+      t -= p.seconds;
+    }
+    return all.indexOf(pages[0]);
+  }
   const total = pages.reduce((s, p) => s + p.seconds, 0);
   let t = Math.floor(now.getTime() / 1000) % total;
   for (let i = 0; i < pages.length; i++) {

@@ -113,6 +113,12 @@ export interface Occasion {
   when: OccasionWhen;
   window: OccasionWindow;
   display: OccasionDisplay;
+  /**
+   * When it takes turns: which of the board's own pages take turns with it
+   * (alongside.ts) - their ids; absent, all of them. None ticked is its page
+   * alone, which is "hold".
+   */
+  alongside?: string[];
   /** A line along the bottom of the ordinary screens while it is on. */
   banner: boolean;
   overlap: OccasionOverlap;
@@ -214,7 +220,8 @@ function builtinDefault(def: SpecialDayDef | null): Occasion {
     enabled: !def.national,
     when: { type: "calendar", key: def.key },
     window: holy ? "holy" : "day",
-    display: holy ? "hold" : "turns",
+    // Its page alone while it is on, by default: on Chanukah, Chanukah (alongside.ts).
+    display: "hold",
     banner: false,
     overlap: "together",
     seconds: 45,
@@ -308,15 +315,16 @@ export function fromLegacy(c: TvConfig): Occasion[] {
       c.eventSplash && (!def.national || c.eventNationalAuto) && (c.eventAuto !== "off" || images.length > 0);
     // A composed board shows the day as a screen of its own when it has one,
     // and as a line on its ordinary screens when the day's block is on them.
+    // A day with a screen of its own has the board to itself while it is on
+    // (alongside.ts) - except on a board built of screens, whose festival
+    // screen the gabbai set beside the others: it keeps its turn with them.
     const display: OccasionDisplay = composed
       ? festivalAlone
         ? "turns"
         : "off"
       : c.eventAuto === "info" && !images.length
         ? "off"
-        : c.eventHold && keptFromEve(def)
-          ? "hold"
-          : "turns";
+        : "hold";
     return {
       ...o,
       enabled,
@@ -403,6 +411,9 @@ export function normalizeOccasions(
       when,
       window: when.type === "shabbat" ? "holy" : oneOf(r.window, ["holy", "day"] as const, d.window),
       display: oneOf(r.display, ["hold", "turns", "off"] as const, d.display),
+      ...(Array.isArray(r.alongside)
+        ? { alongside: [...new Set(r.alongside.filter((x: unknown): x is string => typeof x === "string" && /^[\w:-]{1,80}$/.test(x)))].slice(0, 40) }
+        : {}),
       banner: r.banner === true,
       overlap: oneOf(r.overlap, ["only", "together", "separate"] as const, d.overlap),
       seconds: clamp(r.seconds, d.seconds, 10, 600),

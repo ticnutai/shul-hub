@@ -27,7 +27,8 @@ describe("occasions read from a board's older settings", () => {
     expect(shabbat.items[0].value).toContain("בּוֹאִי");
     const sukkot = list.find((o) => o.id === calendarId("sukkot"))!;
     expect(sukkot).toMatchObject({ enabled: true, window: "holy", display: "hold", overlap: "together" });
-    expect(list.find((o) => o.id === calendarId("chol_hamoed_sukkot"))!.display).toBe("turns");
+    // A day of its own has the board to itself while it is on (alongside.ts): chol hamoed too, with its times on its page.
+    expect(list.find((o) => o.id === calendarId("chol_hamoed_sukkot"))!.display).toBe("hold");
     expect(list.find((o) => o.id === calendarId("yom_haatzmaut"))!.enabled).toBe(false);
     // Festivals ahead of Shabbat: on Shabbat Chanukah the day leads, as it always did.
     const order = list.map((o) => o.id);

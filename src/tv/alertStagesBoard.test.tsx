@@ -40,7 +40,8 @@ const board: TvConfig = normalizeTvConfig(
 );
 
 function drawAt(minutesBefore: number) {
-  const z = zmanimFor(new Date("2026-10-12T06:00:00+03:00"), null);
+  // An ordinary Wednesday (3 Cheshvan): on Rosh Chodesh its page has the board to itself (alongside.ts).
+  const z = zmanimFor(new Date("2026-10-14T06:00:00+03:00"), null);
   const now = new Date(z.sof_zman_shma!.getTime() - minutesBefore * 60_000);
   const slides = buildSlides(data, board, now, z);
   return render(<TvBoard data={data} config={board} now={now} zmanim={z} slides={slides} index={0} cycle={0} progress={0} paused={false} />);
