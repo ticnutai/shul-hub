@@ -130,7 +130,10 @@ export function useDeviceLink({
     // Asked again the moment it is paired, which is when the answer changes.
   }, [device, status?.approved]);
 
-  const community = useCommunityId();
+  // Until the screen has proved whose it is (which waits for the network), the
+  // synagogue it was told last: its saved settings are read at once, and the
+  // board comes up in its own design rather than the default one first.
+  const community = useCommunityId() ?? lastKnownCommunity()?.id ?? null;
 
   // ------------------------------------------------------------- config --
   const configQuery = useQuery({

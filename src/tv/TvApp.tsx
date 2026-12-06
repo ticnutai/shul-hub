@@ -704,11 +704,11 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
    * Chanukah card on that default board, and only then the board's own
    * Chanukah page - three screens in fifteen seconds at אפי קפיטל, 6.12.2026.
    * A screen with no synagogue (being paired) is ready at once; one that has
-   * neither copy nor network shows what it has after ten seconds.
+   * neither copy nor network shows what it has after 25 seconds.
    */
   const [bootWaited, setBootWaited] = useState(false);
   useEffect(() => {
-    const id = window.setTimeout(() => setBootWaited(true), 10_000);
+    const id = window.setTimeout(() => setBootWaited(true), 25_000);
     return () => window.clearTimeout(id);
   }, []);
   const ready = web || bootWaited || !lastKnownCommunity() || (configUpdatedAt !== null && data.anyLoaded);
@@ -726,7 +726,8 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
     let on = true;
     const imgs = [...(nextRef.current?.querySelectorAll("img") ?? [])];
     const painted = Promise.all(imgs.map((i) => (typeof i.decode === "function" ? i.decode().catch(() => undefined) : undefined)));
-    const late = new Promise((done) => window.setTimeout(done, 4000));
+    // Coming up, the dark screen can wait longer for the first page's pictures than a turn of pages can.
+    const late = new Promise((done) => window.setTimeout(done, latest.current.front.blank ? 12_000 : 4000));
     void Promise.race([painted, late]).then(() =>
       // One frame more, so what was decoded is on the screen before the page in front goes.
       requestAnimationFrame(() => {

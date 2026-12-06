@@ -2,7 +2,7 @@
  * Coming up, the screen stays dark until it has its synagogue's settings
  * (TvApp's boot): not the default board first, then the general card of the
  * day, then the board's own - three screens in fifteen seconds at אפי קפיטל
- * (6.12.2026). Without settings for ten seconds, it shows what it has.
+ * (6.12.2026). Without settings for 25 seconds, it shows what it has.
  */
 import { act, cleanup, render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -50,10 +50,10 @@ describe("a screen coming up", () => {
     expect(container.querySelector(".tv-root")).not.toBeNull();
   });
 
-  it("with no settings for ten seconds, shows what it has", async () => {
+  it("with no settings for 25 seconds, shows what it has", async () => {
     const { container } = render(<QueryClientProvider client={new QueryClient()}><TvApp /></QueryClientProvider>);
     await act(async () => {
-      vi.advanceTimersByTime(10_500);
+      vi.advanceTimersByTime(25_500);
     });
     // The board is drawn behind the dark screen, and comes up when it is painted (a frame later).
     expect(container.querySelector(".tv-root")).not.toBeNull();

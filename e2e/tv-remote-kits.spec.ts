@@ -39,7 +39,9 @@ test("on Chanukah the remote's menu offers Chanukah's kits", async ({ page }) =>
   await expect(look).toContainText("ערכה לחנוכה");
   const names = await look.locator(".tv-menu-look-name").allInnerTexts();
   for (const n of ["קטיפה וזהב", "אבן ירושלמית", "לילה כחול", "חנוכיית זהב"]) expect(names.some((x) => x.includes(n))).toBe(true);
-  expect(names.every((x) => x.includes("חנוכה"))).toBe(true);
+  // Only Chanukah's, named without the day's name the row already says.
+  expect(names.some((x) => /שבת|ראש חודש/.test(x))).toBe(false);
+  expect(names.some((x) => x.startsWith("חנוכה —"))).toBe(false);
   await expect(look.locator(".tv-menu-look.is-current")).toContainText("קטיפה וזהב");
 });
 

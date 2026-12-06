@@ -59,7 +59,11 @@ export function remoteKitsNow(config: TvConfig, occasion: Occasion | null, catal
     const mine = own.filter((d) => wearable(d) && !ofTheDay.some((r) => r.id === d.from));
     return {
       occasion,
-      kits: [...ofTheDay.map((d) => kit(d, false)), ...mine.map((d) => kit(d, true))],
+      // The day's name is the row's ("ערכה לחנוכה"): not again before each kit, where it cut the name short.
+      kits: [...ofTheDay.map((d) => kit(d, false)), ...mine.map((d) => kit(d, true))].map((k) => ({
+        ...k,
+        name: (k.name.startsWith(category) ? k.name.slice(category.length).replace(/^\s*[—–-]\s*/, '') : k.name) || k.name,
+      })),
       current: worn ? (worn.from && ofTheDay.some((r) => r.id === worn.from) ? worn.from : worn.id) : null,
     };
   }
