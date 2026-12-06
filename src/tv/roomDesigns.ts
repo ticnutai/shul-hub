@@ -45,6 +45,10 @@ interface Free {
   wrap?: boolean;
   /** A festive title's own letters. */
   font?: 'frank' | 'david';
+  /** Its own colour, where the room's ink would not read (light gold on the velvet under the frame). */
+  color?: string;
+  /** A soft shadow under the letters, over a busy picture. */
+  shadow?: boolean;
 }
 interface Room {
   id: string;
@@ -370,6 +374,9 @@ const ROOMS: Room[] = [
     ],
     free: [
       { key: 'title', name: 'חנוכה שמח', rect: [29.5, 10.6, 41, 8.4], text: 'חנוכה שמח', size: 6.4, accent: true, font: 'frank' },
+      // The two blessings over the candles, on the velvet under the frame: each one line, made smaller to fit its width (6.12.2026).
+      { key: 'blessing1', name: 'ברכת להדליק', rect: [24, 86.4, 52, 6], text: "בָּרוּךְ אַתָּה ה' אֱלֹקֵינוּ מֶלֶךְ הָעוֹלָם, אֲשֶׁר קִדְּשָׁנוּ בְּמִצְוֹתָיו וְצִוָּנוּ לְהַדְלִיק נֵר חֲנֻכָּה", size: 3.3, wrap: false, color: '#f6dfa4', shadow: true },
+      { key: 'blessing2', name: 'ברכת שעשה נסים', rect: [24, 92.6, 52, 6], text: "בָּרוּךְ אַתָּה ה' אֱלֹקֵינוּ מֶלֶךְ הָעוֹלָם, שֶׁעָשָׂה נִסִּים לַאֲבוֹתֵינוּ בַּיָּמִים הָהֵם בַּזְּמַן הַזֶּה", size: 3.3, wrap: false, color: '#f6dfa4', shadow: true },
     ],
   },
 ];
@@ -403,7 +410,7 @@ function make(r: Room): SavedDesign {
       ...(p.align ? { align: p.align } : {}),
     });
   }
-  for (const f of r.free) el(f.key, 'text', f.name, f.rect, { ...(f.binding ? { binding: f.binding } : {}), text: f.text ?? '', fontSize: f.size, color: f.accent ? r.accent : r.ink, ...(f.wrap ? { wrap: true } : {}), ...(f.font ? { font: f.font } : {}) });
+  for (const f of r.free) el(f.key, 'text', f.name, f.rect, { ...(f.binding ? { binding: f.binding } : {}), text: f.text ?? '', fontSize: f.size, color: f.color ?? (f.accent ? r.accent : r.ink), ...(f.wrap !== undefined ? { wrap: f.wrap } : {}), ...(f.font ? { font: f.font } : {}), ...(f.shadow ? { shadow: true } : {}) });
   return {
     id: `d_room_${r.id}`, name: r.name, theme: r.theme, parts: ['background', 'frames', 'text', 'layout'],
     colours: { '--tv-text': r.ink, '--tv-accent': r.accent },

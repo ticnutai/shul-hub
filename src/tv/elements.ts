@@ -784,7 +784,8 @@ function inkFor(e: BoardElement, all: BoardElement[], fresh: Set<string>): { col
   for (const x of [...below].reverse()) {
     if (x.hidden || !covers(x, cx, cy)) continue;
     if (x.kind === 'image') {
-      const on = others.filter(t => written(t) && covers(x, ...centre(t)));
+      // Letters with a shadow of their own were set over a busy part of the picture (the blessings on the velvet): they say nothing of its tone.
+      const on = others.filter(t => written(t) && !t.shadow && covers(x, ...centre(t)));
       const local = boardInk(on);
       if (local) {
         ink = local.color;
@@ -803,7 +804,7 @@ function inkFor(e: BoardElement, all: BoardElement[], fresh: Set<string>): { col
 }
 
 /** What only the board's own art can show - its name, its clocks - is not judged among the others: it stands on plaques of its own. */
-const OWN_PLAQUE: ElementBinding[] = ['title', 'clock', 'analog', 'footer', 'logos'];
+const OWN_PLAQUE: ElementBinding[] = ['title', 'clock', 'analog', 'footer', 'logos', 'occasionPictures'];
 
 /** The live parts and texts already on the board that surely cannot be read where they stand, each with the letters it would read in. */
 export function unreadableParts(all: BoardElement[]): Array<{ e: BoardElement; color: string }> {
