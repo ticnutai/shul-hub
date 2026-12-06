@@ -27,12 +27,16 @@ interface Panel {
   size?: number;
   /** No heading: the panel is small, its content says what it is. */
   bare?: boolean;
+  /** Its words break into lines (a one-line content, such as the prayer's additions). */
+  wrap?: boolean;
 }
 interface Free {
   key: string;
   name: string;
   rect: Rect;
-  binding: ElementBinding;
+  /** Live content; without it, `text` stays as written. */
+  binding?: ElementBinding;
+  text?: string;
   size: number;
   accent?: boolean;
 }
@@ -46,6 +50,8 @@ interface Room {
   accent: string;
   /** The board of each container: a see-through tint over the painted panel. */
   board: string;
+  /** The frame's line, when not the accent: transparent where the panel is framed in the picture. */
+  frame?: string;
   panels: Panel[];
   free: Free[];
 }
@@ -270,6 +276,86 @@ const ROOMS: Room[] = [
       { key: 'footer', name: 'פרשה ולימוד יומי', rect: [12, 90, 76, 5], binding: 'footer', size: 1.7 },
     ],
   },
+  /*
+   * Chanukah: four rooms in one family - velvet or stone, three arches of
+   * parchment and the menorah lit before them (painted for the board,
+   * 3840 x 2160). The arches are framed in the picture, so the containers
+   * draw no line of their own. In the middle: the time, the date, the day,
+   * what the prayer adds ("על הניסים · הלל שלם", by the date, seasonalLine)
+   * and the parasha; on the gold plaque at the foot, the day's words.
+   */
+  {
+    id: 'hanukkahvelvet', name: 'חנוכה — קטיפה וזהב', picture: '/new-shul-assets/room-hanukkah-velvet.webp', theme: 'stone',
+    ink: '#3d1a0e', accent: '#8c1c16', board: '#fffaf026', frame: 'transparent',
+    panels: [
+      { key: 'prayers', name: 'זמני תפילות', rect: [72.8, 16.2, 19.1, 62.5], binding: 'prayers', shape: 'arch', rows: 7, size: 2.3 },
+      { key: 'lessons', name: 'שיעורי תורה', rect: [8.1, 16, 19.3, 62.7], binding: 'lessons', shape: 'arch', rows: 4, size: 2 },
+      { key: 'additions', name: 'בתפילה מוסיפים', rect: [37.5, 33.6, 25, 15.2], binding: 'seasonal', shape: 'rounded', size: 1.85, wrap: true },
+    ],
+    free: [
+      { key: 'title', name: 'שם בית הכנסת', rect: [37, 6.6, 26, 5.6], binding: 'title', size: 2.8 },
+      { key: 'clock', name: 'שעון חי', rect: [43, 16.5, 14, 9.5], binding: 'clock', size: 6.5, accent: true },
+      { key: 'date', name: 'תאריך עברי', rect: [38, 26, 24, 3.6], binding: 'date', size: 1.9 },
+      { key: 'occasion', name: 'המועד היום', rect: [38, 29.2, 24, 4.4], binding: 'occasion', size: 2.6, accent: true },
+      { key: 'parasha', name: 'פרשת השבוע', rect: [38, 49.3, 24, 3.4], binding: 'parasha', size: 1.9 },
+      { key: 'daf', name: 'דף יומי', rect: [38, 52.8, 24, 3.2], binding: 'dafYomi', size: 1.7 },
+      { key: 'words', name: 'בימים ההם', rect: [41.5, 88.6, 17, 6], text: 'בימים ההם בזמן הזה', size: 2.1, accent: true },
+    ],
+  },
+  {
+    id: 'hanukkahstone', name: 'חנוכה — אבן ירושלמית', picture: '/new-shul-assets/room-hanukkah-stone.webp', theme: 'stone',
+    ink: '#3b2614', accent: '#8a4a1a', board: '#fffaf026', frame: 'transparent',
+    panels: [
+      { key: 'prayers', name: 'זמני תפילות', rect: [72.6, 15, 17.6, 62.5], binding: 'prayers', shape: 'arch', rows: 7, size: 2.2 },
+      { key: 'lessons', name: 'שיעורי תורה', rect: [9.8, 15, 17.2, 62.5], binding: 'lessons', shape: 'arch', rows: 4, size: 1.9 },
+      { key: 'additions', name: 'בתפילה מוסיפים', rect: [37.5, 34.6, 25, 15.2], binding: 'seasonal', shape: 'rounded', size: 1.85, wrap: true },
+    ],
+    free: [
+      { key: 'title', name: 'שם בית הכנסת', rect: [37.5, 8.6, 25, 5.4], binding: 'title', size: 2.7 },
+      { key: 'clock', name: 'שעון חי', rect: [43, 17.5, 14, 9.5], binding: 'clock', size: 6.5, accent: true },
+      { key: 'date', name: 'תאריך עברי', rect: [38, 27, 24, 3.6], binding: 'date', size: 1.9 },
+      { key: 'occasion', name: 'המועד היום', rect: [38, 30.2, 24, 4.4], binding: 'occasion', size: 2.6, accent: true },
+      { key: 'parasha', name: 'פרשת השבוע', rect: [38, 50.3, 24, 3.4], binding: 'parasha', size: 1.9 },
+      { key: 'daf', name: 'דף יומי', rect: [38, 53.8, 24, 3.2], binding: 'dafYomi', size: 1.7 },
+      { key: 'words', name: 'בימים ההם', rect: [39.5, 88.6, 21, 6], text: 'בימים ההם בזמן הזה', size: 2.1, accent: true },
+    ],
+  },
+  {
+    id: 'hanukkahnight', name: 'חנוכה — לילה כחול', picture: '/new-shul-assets/room-hanukkah-night.webp', theme: 'stone',
+    ink: '#1b2647', accent: '#7a5714', board: '#fffaf026', frame: 'transparent',
+    panels: [
+      { key: 'prayers', name: 'זמני תפילות', rect: [72, 19.9, 17.1, 59], binding: 'prayers', shape: 'arch', rows: 7, size: 2.2 },
+      { key: 'lessons', name: 'שיעורי תורה', rect: [10.8, 19.9, 17.1, 59], binding: 'lessons', shape: 'arch', rows: 4, size: 1.9 },
+      { key: 'additions', name: 'בתפילה מוסיפים', rect: [37.5, 37.4, 25, 15.2], binding: 'seasonal', shape: 'rounded', size: 1.85, wrap: true },
+    ],
+    free: [
+      { key: 'title', name: 'שם בית הכנסת', rect: [36, 13, 28, 5.6], binding: 'title', size: 2.8 },
+      { key: 'clock', name: 'שעון חי', rect: [43, 22, 14, 9], binding: 'clock', size: 6.2, accent: true },
+      { key: 'date', name: 'תאריך עברי', rect: [38, 31, 24, 3.6], binding: 'date', size: 1.9 },
+      { key: 'occasion', name: 'המועד היום', rect: [38, 34.2, 24, 4.4], binding: 'occasion', size: 2.6, accent: true },
+      { key: 'parasha', name: 'פרשת השבוע', rect: [38, 52.5, 24, 3.4], binding: 'parasha', size: 1.9 },
+      { key: 'daf', name: 'דף יומי', rect: [38, 55.9, 24, 3.2], binding: 'dafYomi', size: 1.7 },
+      { key: 'words', name: 'בימים ההם', rect: [39.5, 87.3, 21, 6.4], text: 'בימים ההם בזמן הזה', size: 2.1 },
+    ],
+  },
+  {
+    id: 'hanukkahcandles', name: 'חנוכה — חנוכיית זהב', picture: '/new-shul-assets/room-hanukkah-candles.webp', theme: 'stone',
+    ink: '#3d1a0e', accent: '#8c1c16', board: '#fffaf026', frame: 'transparent',
+    panels: [
+      { key: 'prayers', name: 'זמני תפילות', rect: [73.8, 15, 18.9, 70], binding: 'prayers', shape: 'arch', rows: 8, size: 2.3 },
+      { key: 'lessons', name: 'שיעורי תורה', rect: [7.3, 15.3, 18.8, 69.9], binding: 'lessons', shape: 'arch', rows: 5, size: 2 },
+      { key: 'additions', name: 'בתפילה מוסיפים', rect: [37, 33.1, 26, 15.2], binding: 'seasonal', shape: 'rounded', size: 1.85, wrap: true },
+    ],
+    free: [
+      { key: 'title', name: 'שם בית הכנסת', rect: [37, 8.9, 26, 5.6], binding: 'title', size: 2.8 },
+      { key: 'clock', name: 'שעון חי', rect: [43, 16.3, 14, 9], binding: 'clock', size: 6.2, accent: true },
+      { key: 'date', name: 'תאריך עברי', rect: [38, 25.5, 24, 3.6], binding: 'date', size: 1.9 },
+      { key: 'occasion', name: 'המועד היום', rect: [38, 28.7, 24, 4.4], binding: 'occasion', size: 2.6, accent: true },
+      { key: 'parasha', name: 'פרשת השבוע', rect: [38, 48.8, 24, 3.4], binding: 'parasha', size: 1.9 },
+      { key: 'daf', name: 'דף יומי', rect: [38, 52.3, 24, 3.2], binding: 'dafYomi', size: 1.7 },
+      { key: 'words', name: 'בימים ההם', rect: [42.5, 88, 15, 6.4], text: 'בימים ההם בזמן הזה', size: 2, accent: true },
+    ],
+  },
 ];
 
 function make(r: Room): SavedDesign {
@@ -287,7 +373,7 @@ function make(r: Room): SavedDesign {
     const size = p.size ?? 2.4;
     containers.push({ id: group, name: p.name, parent: null, ...(p.shape ? { shape: p.shape } : {}) });
     el(`${p.key}_fill`, 'box', `מילוי ${p.name}`, p.rect, { group, fill: r.board, color: 'transparent', ...(p.shape ? { shape: p.shape } : {}) });
-    el(`${p.key}_frame`, 'frame', `מסגרת ${p.name}`, p.rect, { group, color: r.accent, ...(p.shape ? { shape: p.shape } : {}) });
+    el(`${p.key}_frame`, 'frame', `מסגרת ${p.name}`, p.rect, { group, color: r.frame ?? r.accent, ...(p.shape ? { shape: p.shape } : {}) });
     // An arch's top is its curve: the words begin under it.
     const top = p.shape === 'arch' ? h * 0.2 : 0;
     if (!p.bare) el(`${p.key}_heading`, 'text', `כותרת ${p.name}`, [x + 1.5, y + top + 1.5, w - 3, 4.5], { group, text: p.name, color: r.accent, fontSize: size + 0.8 });
@@ -296,9 +382,10 @@ function make(r: Room): SavedDesign {
       group, binding: p.binding, text: '', fontSize: size,
       ...(p.rows ? { rowsPerPage: p.rows } : {}),
       ...(p.binding === 'zmanim' ? { zmanKeys: [...ZMAN_DISPLAY_KEYS] } : {}),
+      ...(p.wrap ? { wrap: true } : {}),
     });
   }
-  for (const f of r.free) el(f.key, 'text', f.name, f.rect, { binding: f.binding, text: '', fontSize: f.size, color: f.accent ? r.accent : r.ink });
+  for (const f of r.free) el(f.key, 'text', f.name, f.rect, { ...(f.binding ? { binding: f.binding } : {}), text: f.text ?? '', fontSize: f.size, color: f.accent ? r.accent : r.ink });
   return {
     id: `d_room_${r.id}`, name: r.name, theme: r.theme, parts: ['background', 'frames', 'text', 'layout'],
     colours: { '--tv-text': r.ink, '--tv-accent': r.accent },

@@ -86,8 +86,27 @@ describe("seasonal insertions (Eretz Yisrael)", () => {
       talUmatar: true,
     }); // 3 Nisan 5787
   });
+  it("Chanukah: על הניסים and the whole Hallel, from the evening of the first candle to the eighth day", () => {
+    // 5787: the first candle on the evening of 4.12.2026, the eighth day 12.12.2026.
+    expect(seasonalPrayers(new Date("2026-12-04T10:00:00")).text).toBe("משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה");
+    expect(seasonalPrayers(new Date("2026-12-06T10:00:00")).text).toBe(
+      "משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה · על הניסים · הלל שלם",
+    );
+    // Rosh Chodesh Tevet inside Chanukah: יעלה ויבוא too, and still the whole Hallel, not the half.
+    expect(seasonalPrayers(new Date("2026-12-10T10:00:00")).text).toBe(
+      "משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה · יעלה ויבוא · על הניסים · הלל שלם",
+    );
+    expect(seasonalPrayers(new Date("2026-12-13T10:00:00")).text).toBe("משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה");
+  });
+  it("Purim: על הניסים, and no Hallel", () => {
+    expect(seasonalPrayers(new Date("2027-03-23T10:00:00")).text).toBe("משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה · על הניסים");
+  });
+  it("Rosh Chodesh: יעלה ויבוא and the half Hallel", () => {
+    expect(seasonalPrayers(new Date("2027-01-09T10:00:00")).text).toBe("משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה · יעלה ויבוא · חצי הלל");
+  });
   it("from the first day of Pesach: back to summer", () => {
-    expect(seasonalPrayers(new Date("2027-04-25T12:00:00")).text).toBe("מוריד הטל · ותן ברכה");
+    // 18 Nisan, Chol Hamoed: יעלה ויבוא and the half Hallel with it.
+    expect(seasonalPrayers(new Date("2027-04-25T12:00:00")).text).toBe("מוריד הטל · ותן ברכה · יעלה ויבוא · חצי הלל");
   });
 
   /**

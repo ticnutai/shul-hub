@@ -327,16 +327,19 @@ export function isHolyCivilDay(date: Date): boolean {
 /**
  * What the season adds to the davening in Eretz Yisrael, in one line for the
  * board: לדוד ה' אורי (Elul to Shemini Atzeret), משיב הרוח / מוריד הטל, and
- * ותן טל ומטר / ותן ברכה.
+ * ותן טל ומטר / ותן ברכה; and the day's own: יעלה ויבוא, על הניסים, the Hallel.
  */
 export function seasonalLine(p: DayProfile): string {
   return [
     p.ledavidSeason && "לדוד ה' אורי וישעי",
     p.rainSeason ? "משיב הרוח ומוריד הגשם" : "מוריד הטל",
     p.talUmatar ? "ותן טל ומטר לברכה" : "ותן ברכה",
-    // Rosh Chodesh: its own addition to the Amidah and to Birkat Hamazon, and the half Hallel.
-    p.roshChodesh && "יעלה ויבוא",
-    p.roshChodesh && "חצי הלל",
+    // Rosh Chodesh and Chol Hamoed: their addition to the Amidah and to Birkat Hamazon.
+    (p.roshChodesh || p.cholHamoed) && "יעלה ויבוא",
+    // Chanukah and Purim, from the evening that begins the day (the line asks by the coming day after sunset).
+    (p.chanukahDay > 0 || p.purim) && "על הניסים",
+    // By the date: the whole Hallel on Chanukah (Rosh Chodesh Tevet too) and Sukkot, the half on Rosh Chodesh and Pesach's later days.
+    p.hallel === 2 ? "הלל שלם" : p.hallel === 1 && "חצי הלל",
   ]
     .filter(Boolean)
     .join(" · ");
