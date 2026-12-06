@@ -28,10 +28,10 @@ describe("the Chanukah rooms", () => {
     }
   });
 
-  it("show the prayers, the shiurim, the day and what the prayer adds, in lines of their own", () => {
+  it("show the prayers, the shiurim, the day, its zmanim and - at the foot - what the prayer adds", () => {
     for (const d of rooms) {
       const bindings = d!.values.elements!.map((e) => e.binding).filter(Boolean);
-      for (const b of ["prayers", "lessons", "title", "clock", "date", "occasion", "seasonal", "parasha", "dafYomi"]) expect(bindings).toContain(b);
+      for (const b of ["prayers", "lessons", "title", "clock", "date", "occasion", "zmanim", "seasonal"]) expect(bindings).toContain(b);
       expect(d!.values.elements!.find((e) => e.binding === "seasonal")!.wrap).toBe(true);
     }
   });
