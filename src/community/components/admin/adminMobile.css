@@ -37,4 +37,20 @@
   .gabbai-admin form button[type="submit"] {
     flex: 1 1 auto;
   }
+
+  /* Words read in the hand: on a phone the gabbai's small print (10-11px,
+     made for a wide screen) was too small to read - "קטן ולא ברור"
+     (6.12.2026). Only the admin's own classes: the board's preview sizes its
+     letters to the board, inline, and keeps them. */
+  .gabbai-admin :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]),
+  .gabbai-quick-add :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]) {
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+
+  .gabbai-admin .text-xs,
+  .gabbai-quick-add .text-xs {
+    font-size: 13px;
+    line-height: 1.4;
+  }
 }

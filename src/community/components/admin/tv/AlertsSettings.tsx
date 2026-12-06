@@ -268,7 +268,7 @@ function Timeline({ marks, from, position, onJump }: { marks: TimelineMark[]; fr
       </div>
       <div className="flex flex-wrap gap-1.5">
         {marks.map((m) => (
-          <Button key={m.minutes} type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => onJump(m.minutes)}>
+          <Button key={m.minutes} type="button" variant="outline" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal px-2 py-1 text-right text-xs" onClick={() => onJump(m.minutes)}>
             {m.minutes ? `${m.minutes} דקות לפני: ${m.label}` : m.label}
           </Button>
         ))}
