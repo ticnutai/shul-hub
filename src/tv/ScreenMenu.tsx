@@ -21,7 +21,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { listCommunities, setDeviceCommunity, type CommunityChoice } from "./device";
 import { LookThumb } from "./LookThumb";
-import type { RemoteLook } from "./remoteLooks";
+import type { TvConfig } from "./config";
+import { applyDesign } from "./designs";
+import type { RemoteKit } from "./remoteKits";
 
 export type MenuState = "closed" | "open";
 
@@ -38,11 +40,18 @@ interface Props {
    * failure. There it offers the look and says where the choice belongs.
    */
   canSwitch: boolean;
-  /** The sets this screen can wear, the board as designed first. */
-  looks: RemoteLook[];
-  /** The one worn now; null - the board as designed. */
-  currentLook: string | null;
-  onLook: (id: string | null) => void;
+  /** The kits offered now (remoteKits.ts): the day's on a day of its own, the starred ones on an ordinary day. */
+  kits: RemoteKit[];
+  /** The kit worn now, by id, if it is one of them. */
+  currentKit: string | null;
+  /** The day of its own on now ("חנוכה"), or null: an ordinary day. */
+  dayName: string | null;
+  /** The board, for a kit with no picture of its own. */
+  board: TvConfig;
+  /** Wears the kit on every screen of the synagogue, with the code the menu was opened with. */
+  onWear: (kit: RemoteKit, pin: string) => Promise<void>;
+  /** Asks whether the code opens the menu ("" - whether one is needed at all). Absent: no code (the board in a browser). */
+  unlock?: (pin: string) => Promise<boolean>;
   /** Overridden in tests; on the wall the board reloads onto the new synagogue. */
   reload?: () => void;
 }
@@ -62,11 +71,29 @@ export function ScreenMenu({
   onClose,
   currentCommunity,
   canSwitch,
-  looks,
-  currentLook,
-  onLook,
+  kits,
+  currentKit,
+  dayName,
+  board,
+  onWear,
+  unlock,
   reload,
 }: Props) {
+  /**
+   * The synagogue's code, before anything in the menu can be reached: whoever
+   * holds the remote could otherwise move the screen to another synagogue, or
+   * change the kit of every screen in the building. Four digits, set by the
+   * gabbai in the editor; the arrows change a digit and move between them.
+   * No code set - the menu opens as it always did.
+   */
+  const [lock, setLock] = useState<"checking" | "pin" | "open">("checking");
+  const [digits, setDigits] = useState([0, 0, 0, 0]);
+  const [at, setAt] = useState(0);
+  const pinRef = useRef("");
+  /** The kit the arrows stand on, along the row of pictures. */
+  const [kitAt, setKitAt] = useState(0);
+  const [wearing, setWearing] = useState<string | null>(null);
+  const [worn, setWorn] = useState<string | null>(null);
   const [communities, setCommunities] = useState<CommunityChoice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
@@ -145,7 +172,30 @@ export function ScreenMenu({
     busyRef.current = false;
     setBusy(false);
     setConfirm(null);
+    setDigits([0, 0, 0, 0]);
+    setAt(0);
+    setWearing(null);
+    setWorn(null);
+    pinRef.current = "";
+    if (!unlock) {
+      setLock("open");
+      return;
+    }
+    setLock("checking");
+    let alive = true;
+    unlock("")
+      .then((free) => alive && setLock(free ? "open" : "pin"))
+      .catch(() => alive && setLock("pin"));
+    return () => {
+      alive = false;
+    };
   }, [open]);
+
+  // On the kits' row, start on the kit worn now.
+  useEffect(() => {
+    if (!open) return;
+    setKitAt(Math.max(0, kits.findIndex((k) => k.id === currentKit)));
+  }, [open, kits.length, currentKit]);
 
   const rows: Row[] = [
     ...(canSwitch ? communities ?? [] : []).map((community) => ({ kind: "community" as const, community })),
@@ -165,15 +215,99 @@ export function ScreenMenu({
   /** The synagogues have been asked for and have not come back yet. */
   const loading = canSwitch && communities === null && !error;
 
-  /** The next or the previous set, worn at once. */
-  const step = (delta: number) => {
-    const at = Math.max(0, looks.findIndex((l) => l.id === currentLook));
-    onLook(looks[(at + delta + looks.length) % Math.max(1, looks.length)]?.id ?? null);
+  /** Along the row of pictures. */
+  const step = (delta: number) => setKitAt((i) => (i + delta + kits.length) % Math.max(1, kits.length));
+  /** The kit the arrows stand on, on every screen of the synagogue. */
+  const wear = () => {
+    const chosen = kits[kitAt];
+    if (!chosen || busyRef.current) return;
+    if (chosen.id === currentKit) {
+      onClose();
+      return;
+    }
+    busyRef.current = true;
+    setWearing(chosen.id);
+    setError(null);
+    onWear(chosen, pinRef.current)
+      .then(() => {
+        setWorn(chosen.id);
+        window.setTimeout(onClose, 1500);
+      })
+      .catch(() => setError("לא הצלחתי להחליף את הערכה. נסו שוב בעוד רגע."))
+      .finally(() => {
+        busyRef.current = false;
+        setWearing(null);
+      });
+  };
+  /** The code as entered, checked; right - the menu opens. */
+  const tryPin = (d: number[]) => {
+    if (!unlock || busyRef.current) return;
+    const pin = d.join("");
+    busyRef.current = true;
+    unlock(pin)
+      .then((ok) => {
+        if (ok) {
+          pinRef.current = pin;
+          setError(null);
+          setLock("open");
+        } else {
+          setError("הקוד שגוי");
+          setDigits([0, 0, 0, 0]);
+          setAt(0);
+        }
+      })
+      .catch(() => setError("אין חיבור - נסו שוב"))
+      .finally(() => {
+        busyRef.current = false;
+      });
   };
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (lock !== "open") {
+        if (["Escape", "Backspace", "GoBack"].includes(e.key)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          onClose();
+          return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (lock !== "pin") return;
+        const digit = /^[0-9]$/.test(e.key) ? Number(e.key) : null;
+        if (digit !== null) {
+          const d = digits.map((x, i) => (i === at ? digit : x));
+          setDigits(d);
+          if (at < 3) setAt(at + 1);
+          else tryPin(d);
+          return;
+        }
+        switch (e.key) {
+          case "ArrowUp":
+            setDigits((d) => d.map((x, i) => (i === at ? (x + 1) % 10 : x)));
+            break;
+          case "ArrowDown":
+            setDigits((d) => d.map((x, i) => (i === at ? (x + 9) % 10 : x)));
+            break;
+          // The digits read left to right, as numbers do.
+          case "ArrowRight":
+            setAt((a) => Math.min(3, a + 1));
+            break;
+          case "ArrowLeft":
+            setAt((a) => Math.max(0, a - 1));
+            break;
+          case "Enter":
+          case " ":
+            if (e.repeat) break;
+            if (at < 3) setAt(at + 1);
+            else tryPin(digits);
+            break;
+          default:
+            break;
+        }
+        return;
+      }
       // Nothing is worth pressing while the list is still arriving: the rows
       // are about to change under the press, and a key aimed at one of them
       // would land on another. It is a moment, and the menu says "טוען…".
@@ -211,7 +345,7 @@ export function ScreenMenu({
             break;
           }
           if (row.kind === "look") {
-            step(1);
+            if (!e.repeat) wear();
             break;
           }
           if (row.community.id === currentCommunity) {
@@ -269,11 +403,34 @@ export function ScreenMenu({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, loading, rows.length, looks, currentLook, currentCommunity, onLook, onClose, reload]);
+  }, [open, loading, rows.length, kits, kitAt, currentKit, currentCommunity, onClose, reload, lock, digits, at]);
 
   if (!open) return null;
 
-  const lookName = looks.find((l) => l.id === currentLook)?.name ?? looks[0]?.name ?? "";
+  if (lock !== "open") {
+    return (
+      <div className="tv-menu" role="dialog" aria-label="קוד לתפריט" data-testid="screen-menu">
+        <div className="tv-menu-card">
+          <div className="tv-menu-title">קוד התפריט</div>
+          {error && <div className="tv-menu-note is-error">{error}</div>}
+          {lock === "checking" ? (
+            <div className="tv-menu-note">טוען…</div>
+          ) : (
+            <div className="tv-menu-pin" dir="ltr" data-testid="screen-menu-pin">
+              {digits.map((d, i) => (
+                <span key={i} className={`tv-menu-pin-digit${i === at ? " is-active" : ""}`}>
+                  {d}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="tv-menu-hint">חיצים למעלה ולמטה משנים ספרה · לצדדים עוברים · OK בסוף · חזור לסגירה</div>
+        </div>
+      </div>
+    );
+  }
+
+  const shown = kits[kitAt];
 
   return (
     <div className="tv-menu" role="dialog" aria-label="בחירת בית כנסת" data-testid="screen-menu">
@@ -305,23 +462,29 @@ export function ScreenMenu({
               return (
                 <li key="look" className={`tv-menu-row is-look${active ? " is-active" : ""}`} data-testid="screen-menu-look">
                   <span className="tv-menu-look-head">
-                    <span>ערכה</span>
-                    <span className="tv-menu-value">{lookName}</span>
+                    <span>{dayName ? `ערכה ל${dayName}` : "ערכה"}</span>
+                    <span className="tv-menu-value">
+                      {worn ? "הוחלפה בכל המסכים" : wearing ? "מחליף…" : shown ? (shown.id === currentKit ? `${shown.name} · עכשיו` : `${shown.name} · OK להחלפה`) : ""}
+                    </span>
                   </span>
-                  <span className="tv-menu-looks">
-                    {looks.map((l) => (
-                      <span
-                        key={l.id ?? "board"}
-                        className={`tv-menu-look${l.id === currentLook ? " is-on" : ""}`}
-                        aria-current={l.id === currentLook}
-                      >
-                        <span className="tv-menu-look-pic">
-                          <LookThumb config={l.config} />
+                  {kits.length === 0 ? (
+                    <span className="tv-menu-note">{dayName ? "אין ערכות מוכנות ליום הזה" : "אין ערכות מועדפות - מסמנים אותן בעורך, בספרייה"}</span>
+                  ) : (
+                    <span className="tv-menu-looks">
+                      {kits.map((k, i) => (
+                        <span
+                          key={k.id}
+                          className={`tv-menu-look${i === kitAt ? " is-on" : ""}${k.id === currentKit ? " is-current" : ""}`}
+                          aria-current={k.id === currentKit}
+                        >
+                          <span className="tv-menu-look-pic">
+                            <KitPicture kit={k} board={board} />
+                          </span>
+                          <span className="tv-menu-look-name">{k.name}</span>
                         </span>
-                        <span className="tv-menu-look-name">{l.name}</span>
-                      </span>
-                    ))}
-                  </span>
+                      ))}
+                    </span>
+                  )}
                 </li>
               );
             }
@@ -341,8 +504,15 @@ export function ScreenMenu({
           })}
         </ul>
 
-        <div className="tv-menu-hint">חיצים לתנועה · OK לבחירה · בשורת הערכה: חיצים לצדדים בין התמונות</div>
+        <div className="tv-menu-hint">חיצים לתנועה · OK לבחירה · בשורת הערכה: חיצים לצדדים בין התמונות, OK מחליף בכל המסכים</div>
       </div>
     </div>
   );
+}
+
+/** A kit's small picture, or - none made for it, or not found - the board drawn in its look. */
+function KitPicture({ kit, board }: { kit: RemoteKit; board: TvConfig }) {
+  const [failed, setFailed] = useState(false);
+  if (kit.thumb && !failed) return <img src={kit.thumb} alt="" onError={() => setFailed(true)} />;
+  return <LookThumb config={applyDesign(board, kit.design)} />;
 }

@@ -293,8 +293,33 @@ export function DesignLibrary({ config, onEdit, todayTopics = [], onWearFor }: {
 
             {ofParts(d) && <TileAction onClick={() => editInParts(d)} title="מלביש את הערכה ופותח את רשימת החלקים - כל חלק נבחר, זז ומשתנה לבד">עריכה בחלקים</TileAction>}
             {forOccasion(d)}
+            {remoteStar(d)}
           </KitTile>
   );
+  /**
+   * Starred for the remote: on an ordinary day the remote's menu offers these
+   * five, in this order, to put on every screen (remoteKits.ts). On a day of
+   * its own it offers that day's kits by itself.
+   */
+  const remoteStar = (d: SavedDesign) => {
+    if (!ofParts(d)) return null;
+    const on = config.remoteFavorites.includes(d.id);
+    const at = config.remoteFavorites.indexOf(d.id) + 1;
+    return (
+      <TileAction
+        title={on ? "מופיעה בתפריט של השלט ביום רגיל. לחיצה מוציאה אותה" : "תופיע בתפריט של השלט ביום רגיל - עד חמש ערכות"}
+        onClick={() => {
+          if (!on && config.remoteFavorites.length >= 5) return toast.error("בשלט יש מקום לחמש ערכות. הוציאו אחת קודם.");
+          onEdit(`remote-favorite:${d.id}`, (c) => ({
+            ...c,
+            remoteFavorites: on ? c.remoteFavorites.filter((x) => x !== d.id) : [...c.remoteFavorites, d.id].slice(0, 5),
+          }));
+        }}
+      >
+        {on ? `★ בשלט (${at})` : "☆ לשלט"}
+      </TileAction>
+    );
+  };
   /** One's own kit's tile: put on, updated to the board, opened part by part, renamed, deleted. */
   const ownTile = (d: SavedDesign) => (
     <KitTile key={d.id} design={d} config={config} onApply={() => onEdit("design-apply", (cfg) => applyDesign(cfg, d))} onRemove={() => void remove(d)}>
@@ -302,6 +327,7 @@ export function DesignLibrary({ config, onEdit, todayTopics = [], onWearFor }: {
       {ofParts(d) && <TileAction onClick={() => editInParts(d)} title="מלביש את הערכה ופותח את רשימת החלקים - כל חלק נבחר, זז ומשתנה לבד">עריכה בחלקים</TileAction>}
       <TileAction onClick={() => setForm({ mode: "rename", id: d.id, name: d.name })}>שינוי שם</TileAction>
       {forOccasion(d)}
+      {remoteStar(d)}
       <TileAction title="נשמרת בספרייה המשותפת - זמינה בכל הלוחות, בכל בתי הכנסת"
         onClick={() => void sharedLibrary.add("kit", d.name, d)}>
         שיתוף לכל הלוחות

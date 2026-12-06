@@ -11,9 +11,12 @@ import { pageAt, pageLook } from "./partPages";
 import { useDeviceClass } from "./useDeviceClass";
 import { checkClock } from "./clock";
 import { jerusalemWeekday } from "@community/lib/minyan-time";
-import { lastKnownCommunity, OUTAGE_REASON_LABELS, type DeviceLink } from "./device";
+import { lastKnownCommunity, OUTAGE_REASON_LABELS, remoteUnlock, remoteWear, type DeviceLink } from "./device";
 import { ScreenMenu } from "./ScreenMenu";
 import { remoteLooks } from "./remoteLooks";
+import { remoteKitsNow, remoteWearChanges, type RemoteKit } from "./remoteKits";
+import { loadSharedCatalog } from "./sharedCatalog";
+import type { SavedDesign } from "./designs";
 import { TvBoard } from "./TvBoard";
 import { PAGE_FADE_MS, pageImages } from "./pageImages";
 import { applyRecordEdits } from "./records";
@@ -318,6 +321,28 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
       flash(`ערכה: ${looks.find((l) => l.id === known)?.name ?? looks[0].name}`);
     },
     [looks, flash, web],
+  );
+
+  /**
+   * The kits the remote offers now (remoteKits.ts): the day's own on a day of
+   * its own, the starred ones on an ordinary day. The shared catalogue is read
+   * only when the menu is opened - it is large, and a board need not hold it.
+   */
+  const [catalog, setCatalog] = useState<SavedDesign[]>([]);
+  useEffect(() => {
+    if (!menuOpen || catalog.length) return;
+    loadSharedCatalog().then((c) => setCatalog(c.designs)).catch(() => {});
+  }, [menuOpen, catalog.length]);
+  const occasionNow = useMemo(() => slides.find((s) => s.kind === "occasion")?.page.main.occasion ?? null, [slides]);
+  const remoteNow = useMemo(() => remoteKitsNow(baseConfig, occasionNow, catalog), [baseConfig, occasionNow, catalog]);
+  const wearFromRemote = useCallback(
+    async (kit: RemoteKit, pin: string) => {
+      await remoteWear(pin, remoteWearChanges(baseConfig, occasionNow, kit.design));
+      // The kit is the board's now, on every screen: no look of this screen's own over it.
+      setThemeOverride(null);
+      if (!web) writeOverride(null);
+    },
+    [baseConfig, occasionNow, web],
   );
 
   const cycleTheme = useCallback(
@@ -715,9 +740,12 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
             onClose={() => setMenuOpen(false)}
             currentCommunity={lastKnownCommunity()?.id ?? null}
             canSwitch={!web}
-            looks={looks}
-            currentLook={themeOverride}
-            onLook={applyTheme}
+            kits={remoteNow.kits}
+            currentKit={remoteNow.current}
+            dayName={remoteNow.occasion ? remoteNow.occasion.title ?? remoteNow.occasion.name : null}
+            board={baseConfig}
+            onWear={wearFromRemote}
+            unlock={web ? undefined : remoteUnlock}
           />
           {toast && <div className="tv-toast">{toast}</div>}
           {demoOn && <div className="tv-demo-tag">דוגמת תזכורת · לא אמיתית</div>}

@@ -36,6 +36,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useNow } from "@community/lib/realtime";
+import { useCommunityId } from "@community/lib/community";
 import { remoteLooks } from "@/tv/remoteLooks";
 import { LookThumb } from "@/tv/LookThumb";
 import { configForDevice, DEFAULT_TV_CONFIG } from "@/tv/config";
@@ -50,6 +51,7 @@ import {
   renameDevice,
   requestSnapshot,
   sendCommand,
+  tvDb,
   useClaimDevice,
   useTvConfig,
   useTvDevices,
@@ -77,6 +79,7 @@ export function TvDevicesPanel() {
   return (
     <div className="space-y-5">
       <PairCard />
+      <RemotePinCard />
 
       {devices.isLoading && <p className="text-center text-muted-foreground">טוען מסכים…</p>}
       {devices.error && <p className="text-center text-destructive">טעינת רשימת המסכים נכשלה.</p>}
@@ -123,6 +126,61 @@ export function TvDevicesPanel() {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The code that opens the remote's menu on the screens (ScreenMenu): without
+ * it, whoever holds the remote could move a screen to another synagogue or
+ * change the kit of every screen. Four digits, kept as a digest
+ * (tv_set_remote_pin); none set - the menu opens without one.
+ */
+function RemotePinCard() {
+  const community = useCommunityId();
+  const [pin, setPin] = useState("");
+  const isSet = useQuery({
+    queryKey: ["tv_remote_pin_set", community],
+    enabled: Boolean(community),
+    queryFn: async () => {
+      const { data, error } = await tvDb.rpc("tv_remote_pin_set", { p_community: community });
+      if (error) throw error;
+      return Boolean(data);
+    },
+  });
+  const save = async (value: string | null) => {
+    const { error } = await tvDb.rpc("tv_set_remote_pin", { p_community: community, p_pin: value });
+    if (error) return toast.error("שמירת הקוד נכשלה");
+    setPin("");
+    await isSet.refetch();
+    toast.success(value ? "הקוד נשמר. מעכשיו תפריט השלט נפתח רק איתו." : "הקוד הוסר. תפריט השלט נפתח בלי קוד.");
+  };
+  return (
+    <div className="space-y-2 rounded-xl border p-4" data-testid="remote-pin">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">קוד לתפריט השלט</span>
+        <Badge variant={isSet.data ? "default" : "secondary"}>{isSet.data ? "נעול בקוד" : "פתוח בלי קוד"}</Badge>
+      </div>
+      <Hint>
+        בתפריט שנפתח בחץ למטה בשלט מחליפים ערכה לכל המסכים, ואפשר גם להעביר מסך לבית כנסת אחר. עם קוד, רק מי שיודע אותו נכנס.
+      </Hint>
+      <div className="flex flex-wrap items-center gap-2" dir="ltr">
+        <InputOTP maxLength={4} value={pin} onChange={(v) => setPin(v.replace(/\D/g, ""))} aria-label="קוד של ארבע ספרות">
+          <InputOTPGroup>
+            {[0, 1, 2, 3].map((i) => (
+              <InputOTPSlot key={i} index={i} />
+            ))}
+          </InputOTPGroup>
+        </InputOTP>
+        <Button type="button" size="sm" disabled={pin.length !== 4 || !community} onClick={() => void save(pin)}>
+          {isSet.data ? "החלפת הקוד" : "שמירת הקוד"}
+        </Button>
+        {isSet.data && (
+          <Button type="button" size="sm" variant="ghost" onClick={() => void save(null)}>
+            הסרת הקוד
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

@@ -190,6 +190,21 @@ export async function setDeviceCommunity(communityId: string): Promise<Community
   return chosen;
 }
 
+/**
+ * The remote's menu, behind the synagogue's code (20261206160000_tv_remote_kits.sql):
+ * true - it opens (no code set, or the right one). "" asks whether a code is needed at all.
+ */
+export async function remoteUnlock(pin: string): Promise<boolean> {
+  const me = identity();
+  return Boolean(await rpc<boolean>("tv_remote_unlock", { p_device_id: me.id, p_secret: me.secret, p_pin: pin }));
+}
+
+/** A kit chosen on the remote, for every screen of the synagogue: the parts of its settings it changes (remoteKits.ts). */
+export async function remoteWear(pin: string, changes: Record<string, unknown>): Promise<void> {
+  const me = identity();
+  await rpc("tv_remote_wear", { p_device_id: me.id, p_secret: me.secret, p_pin: pin, p_changes: changes }, 30_000);
+}
+
 function identity(): { id: string; secret: string } {
   const existing = load<{ id?: string; secret?: string }>(IDENTITY_KEY, {});
   if (existing.id && existing.secret && existing.secret.length >= 32) return existing as { id: string; secret: string };

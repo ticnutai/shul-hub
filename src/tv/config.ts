@@ -802,6 +802,15 @@ export interface TvConfig {
    * appears on its own day alone.
    */
   pinnedOccasions: string[];
+  /**
+   * The kits offered on the remote on an ordinary day, in order - the first
+   * five (remoteKits.ts): a ready kit's id, the shared catalogue's, or one of
+   * the board's own. On a festival, Shabbat or another day the remote offers
+   * that day's kits instead.
+   */
+  remoteFavorites: string[];
+  /** The kit last chosen for the whole board from the remote, for the mark beside it there. */
+  remoteBoardKit?: string;
   /** Areas drawn mirror-wise (clock on the other side, panels swapped). */
   flipped: FlipArea[];
   /** Per-element look, keyed like `texts` (see ElementStyle). */
@@ -897,6 +906,7 @@ export const DEFAULT_TV_CONFIG: TvConfig = {
   texts: {},
   hidden: [],
   pinnedOccasions: [],
+  remoteFavorites: [],
   flipped: [],
   customThemes: [],
   designs: [],
@@ -1560,6 +1570,10 @@ function normalizeStored(stored: unknown): TvConfig {
     pinnedOccasions: [
       ...new Set((Array.isArray(raw.pinnedOccasions) ? raw.pinnedOccasions : []).filter((k): k is string => typeof k === "string" && /^[a-z0-9:_-]{1,40}$/i.test(k))),
     ].slice(0, 20),
+    remoteFavorites: [
+      ...new Set((Array.isArray(raw.remoteFavorites) ? raw.remoteFavorites : []).filter((k): k is string => typeof k === "string" && /^d_[a-z0-9_-]{1,80}$/i.test(k))),
+    ].slice(0, 5),
+    ...(typeof raw.remoteBoardKit === "string" && /^d_[a-z0-9_-]{1,80}$/i.test(raw.remoteBoardKit) ? { remoteBoardKit: raw.remoteBoardKit } : {}),
     flipped: FLIP_AREAS.filter((a) => Array.isArray(raw.flipped) && raw.flipped.includes(a)),
     customThemes,
     designs,

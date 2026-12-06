@@ -3267,6 +3267,45 @@
   white-space: nowrap;
 }
 
+/* A kit's own small picture (remoteKits.ts), filling its frame. */
+.tv-menu-look-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The kit worn now: a small gold mark under its name. */
+.tv-menu-look.is-current .tv-menu-look-name::after {
+  content: " ●";
+  color: #f0c35c;
+}
+
+/* The synagogue's code: four digits, the one the arrows change in gold. */
+.tv-menu-pin {
+  display: flex;
+  justify-content: center;
+  gap: 0.6em;
+  margin: 0.8em 0;
+}
+
+.tv-menu-pin-digit {
+  display: grid;
+  place-items: center;
+  width: 2.2em;
+  height: 2.8em;
+  font-size: 1.6em;
+  font-weight: 700;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-menu-pin-digit.is-active {
+  border-color: #f0c35c;
+  box-shadow: 0 0 0 3px rgba(240, 195, 92, 0.35);
+}
+
 /* Focus on a TV is not a browser outline: it has to be obvious across a room. */
 .tv-menu-row.is-active {
   background: rgba(233, 196, 106, 0.16);

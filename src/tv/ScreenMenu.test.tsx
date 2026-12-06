@@ -25,10 +25,12 @@ const MAIN = { id: "c9a6", slug: "main", name: "בית הכנסת אושר של 
 const TORAH = { id: "4433", slug: "torah-veahavata", name: "תורה ואהבתה", active: false };
 
 const { DEFAULT_TV_CONFIG } = await import("./config");
-const LOOKS = [
-  { id: null, name: "העיצוב של הלוח", config: DEFAULT_TV_CONFIG },
-  { id: "d_curtain", name: "וילון כחול וזהב", config: DEFAULT_TV_CONFIG },
-  { id: "d_stone", name: "לוחות הברית", config: DEFAULT_TV_CONFIG },
+const { BUILTIN_DESIGNS } = await import("./designs");
+const kitOf = (id: string, name: string) => ({ id, name, design: BUILTIN_DESIGNS.find((d) => d.id === id)!, thumb: `/t/${id}.webp` });
+const KITS = [
+  kitOf("d_room_hanukkahvelvet", "חנוכה — קטיפה וזהב"),
+  kitOf("d_room_hanukkahstone", "חנוכה — אבן ירושלמית"),
+  kitOf("d_room_hanukkahnight", "חנוכה — לילה כחול"),
 ];
 
 function show(over: Partial<Parameters<typeof ScreenMenu>[0]> = {}) {
@@ -37,9 +39,11 @@ function show(over: Partial<Parameters<typeof ScreenMenu>[0]> = {}) {
     onClose: vi.fn(),
     currentCommunity: TORAH.id,
     canSwitch: true,
-    looks: LOOKS,
-    currentLook: null,
-    onLook: vi.fn(),
+    kits: KITS,
+    currentKit: "d_room_hanukkahvelvet",
+    dayName: "חנוכה",
+    board: DEFAULT_TV_CONFIG,
+    onWear: vi.fn(() => Promise.resolve()),
     reload: vi.fn(),
     ...over,
   };
@@ -110,26 +114,61 @@ describe("the synagogue menu on the screen", () => {
     expect(setDeviceCommunity).not.toHaveBeenCalled();
   });
 
-  it("shows every set as a picture, and the side arrows move along them", async () => {
-    const { props } = show({ currentLook: "d_curtain" });
-    await screen.findByText(MAIN.name);
-    const row = screen.getByTestId("screen-menu-look");
-    expect(row.querySelectorAll(".tv-menu-look")).toHaveLength(3);
-    expect(row.querySelector(".tv-menu-look.is-on")?.textContent).toContain("וילון כחול וזהב");
-    press("ArrowDown");
-    press("ArrowLeft");
-    expect(props.onLook).toHaveBeenLastCalledWith("d_stone");
-    press("ArrowRight");
-    expect(props.onLook).toHaveBeenLastCalledWith(null);
-  });
-
-  it("keeps the look, which used to be on these arrows and nowhere else", async () => {
+  it("offers the day's kits as pictures; the side arrows move along them, OK wears one on every screen", async () => {
     const { props } = show();
     await screen.findByText(MAIN.name);
-    // It opens on this screen's synagogue, the second row; next is the theme.
+    const row = screen.getByTestId("screen-menu-look");
+    expect(row.textContent).toContain("ערכה לחנוכה");
+    expect(row.querySelectorAll(".tv-menu-look")).toHaveLength(3);
+    // It starts on the kit worn now.
+    expect(row.querySelector(".tv-menu-look.is-on")?.textContent).toContain("קטיפה וזהב");
+    press("ArrowDown");
+    press("ArrowLeft");
+    expect(row.querySelector(".tv-menu-look.is-on")?.textContent).toContain("אבן ירושלמית");
+    expect(props.onWear).not.toHaveBeenCalled();
+    press("Enter");
+    expect(props.onWear).toHaveBeenCalledWith(expect.objectContaining({ id: "d_room_hanukkahstone" }), "");
+    await screen.findByText("הוחלפה בכל המסכים");
+  });
+
+  it("OK on the kit worn now changes nothing", async () => {
+    const { props } = show();
+    await screen.findByText(MAIN.name);
     press("ArrowDown");
     press("Enter");
-    expect(props.onLook).toHaveBeenCalledWith("d_curtain");
+    expect(props.onWear).not.toHaveBeenCalled();
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
+  it("asks for the synagogue's code first, when one is set", async () => {
+    const unlock = vi.fn((pin: string) => Promise.resolve(pin === "1204"));
+    const { props } = show({ unlock });
+    await screen.findByTestId("screen-menu-pin");
+    expect(screen.queryByText(MAIN.name)).toBeNull();
+    // A wrong code: told, and nothing opens.
+    for (const k of ["9", "9", "9", "9"]) press(k);
+    await screen.findByText("הקוד שגוי");
+    // The arrows: 1, 2, 0, 4.
+    press("ArrowUp");
+    press("ArrowRight");
+    press("ArrowUp");
+    press("ArrowUp");
+    press("ArrowRight");
+    press("ArrowRight");
+    for (let n = 0; n < 4; n++) press("ArrowUp");
+    press("Enter");
+    await screen.findByText(MAIN.name);
+    expect(unlock).toHaveBeenLastCalledWith("1204");
+    press("ArrowDown");
+    press("ArrowLeft");
+    press("Enter");
+    expect(props.onWear).toHaveBeenCalledWith(expect.objectContaining({ id: "d_room_hanukkahstone" }), "1204");
+  });
+
+  it("with no code set, opens straight away", async () => {
+    show({ unlock: vi.fn(() => Promise.resolve(true)) });
+    await screen.findByText(MAIN.name);
+    expect(screen.queryByTestId("screen-menu-pin")).toBeNull();
   });
 
   it("moves the screen once, however many times the OK key repeats", async () => {
@@ -190,7 +229,7 @@ describe("the synagogue menu on the screen", () => {
     press("ArrowDown");
     press("Enter");
     expect(setDeviceCommunity).not.toHaveBeenCalled();
-    expect(props.onLook).not.toHaveBeenCalled();
+    expect(props.onWear).not.toHaveBeenCalled();
     expect(props.onClose).not.toHaveBeenCalled();
     // Once it is there, the keys work as normal.
     release([MAIN, TORAH]);
@@ -227,13 +266,13 @@ describe("the synagogue menu on the screen", () => {
     expect(screen.queryByTestId("screen-menu")).toBeNull();
   });
 
-  it("in a browser it offers the theme and says where the choice belongs", async () => {
-    const { props } = show({ canSwitch: false });
+  it("in a browser it offers the kits and says where the choice of synagogue belongs", async () => {
+    const { props } = show({ canSwitch: false, currentKit: null });
     expect(screen.queryByText(MAIN.name)).toBeNull();
     expect(screen.getByText(/בחירת בית כנסת נעשית מהמסך עצמו/)).toBeTruthy();
-    // Without synagogues the rows are theme, then close.
+    // Without synagogues the rows are the kits, then close.
     press("Enter");
-    expect(props.onLook).toHaveBeenCalledWith("d_curtain");
+    expect(props.onWear).toHaveBeenCalledWith(expect.objectContaining({ id: "d_room_hanukkahvelvet" }), "");
     expect(listCommunities).not.toHaveBeenCalled();
   });
 
@@ -246,12 +285,13 @@ describe("the synagogue menu on the screen", () => {
     press("Enter");
     expect(setDeviceCommunity).not.toHaveBeenCalled();
     expect(screen.getByTestId("screen-menu-confirm").textContent).toContain(MAIN.name);
-    // Going on down to the theme cancels it, and OK there is the theme.
+    // Going on down to the kits cancels it, and OK there is the kit.
     press("ArrowDown");
     expect(screen.queryByTestId("screen-menu-confirm")).toBeNull();
     press("ArrowDown");
+    press("ArrowLeft");
     press("Enter");
-    expect(props.onLook).toHaveBeenCalledWith("d_curtain");
+    expect(props.onWear).toHaveBeenCalledWith(expect.objectContaining({ id: "d_room_hanukkahstone" }), "");
     expect(setDeviceCommunity).not.toHaveBeenCalled();
   });
 });
