@@ -74,7 +74,7 @@ export function DesignTab({ draft, scoped, view, edit, dispatch, partTarget, set
       >
         {topicsNav && <DesignTopics withView={false} />}
         {/* How the editor looks, and what the topics apply to: one quiet line, not three. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg bg-muted/40 px-2.5 py-1.5 text-[11px] text-muted-foreground" data-testid="design-view-line">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground" data-testid="design-view-line">
           {topicsNav && <TopicsViewToggle />}
           <EditorViewBar />
           {parts && (

@@ -182,20 +182,22 @@ export function OccasionsEditor({
           const d = next[o.id];
           const inDays = d ? Math.round((d.getTime() - today.getTime()) / DAY_MS) : null;
           return (
-            <li key={o.id} className="flex items-center gap-2 px-2 py-1.5" data-occasion={o.id}>
+            <li key={o.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5" data-occasion={o.id}>
               {/* Earlier in the list is more important. */}
               <MoveButtons name={o.name} stacked first={i === 0} last={i === list.length - 1} onMove={(by) => move(o.id, by)} />
               <span className="w-6 text-center text-[11px] text-muted-foreground">{i + 1}</span>
               <Switch checked={o.enabled} onCheckedChange={(on) => patch(o.id, { enabled: on })} aria-label={`${o.name} פעיל`} />
               <button type="button" className="min-w-0 flex-1 text-right" onClick={() => setOpenId(o.id)}>
                 <div className={`truncate text-sm font-medium${o.enabled ? "" : " text-muted-foreground"}`}>{o.name}</div>
-                <div className="truncate text-[11px] text-muted-foreground">
+                <div className="truncate text-xs text-muted-foreground">
                   {describeWhen(o)}
                   {inDays !== null && ` · ${inDays === 0 ? "היום" : inDays === 1 ? "מחר" : `בעוד ${inDays} ימים`}`}
                   {o.enabled && ` · ${DISPLAY_LABELS[o.display].name}`}
                   {o.design && " · עם ערכה"}
                 </div>
               </button>
+              {/* On a phone the buttons take a line of their own under the name: in one row with it they ran off the screen. */}
+              <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-end">
               {o.when.type === "calendar" && specialDayByKey(o.when.key) && <TimetableButton def={specialDayByKey(o.when.key)!} />}
               <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => preview(o)} title="תצוגה בתאריך הקרוב" aria-label={`תצוגה של ${o.name} בתאריך הקרוב`}>
                 <Eye className="size-4" />
@@ -221,6 +223,7 @@ export function OccasionsEditor({
               <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={() => setOpenId(o.id)}>
                 <Settings2 className="size-4" /> הגדרות
               </Button>
+              </div>
             </li>
           );
         })}

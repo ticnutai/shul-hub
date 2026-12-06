@@ -257,7 +257,7 @@ export function TopicsViewToggle() {
       <span className="inline-flex rounded-md border bg-background p-0.5" role="radiogroup" aria-label="הצגת הנושאים">
         {choices.map(([id, name, hint]) => (
           <button key={id} type="button" role="radio" aria-checked={view === id} title={hint} onClick={() => setView(id as DesignView)}
-            className={`inline-flex h-6 items-center rounded px-2 text-[11px] font-medium ${view === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+            className={`inline-flex h-7 items-center rounded px-2 text-xs font-medium ${view === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
             {name}
           </button>
         ))}
@@ -618,7 +618,7 @@ export function SliderLayoutToggle() {
       {choices.map(([id, Icon, label]) => (
         <button key={id} type="button" role="radio" aria-checked={layout === id} aria-label={label} title={label}
           onClick={() => setLayout(id)}
-          className={`inline-flex size-6 items-center justify-center rounded ${layout === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+          className={`inline-flex size-7 items-center justify-center rounded ${layout === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
           <Icon className="size-3.5" aria-hidden />
         </button>
       ))}
@@ -629,13 +629,14 @@ export function SliderLayoutToggle() {
 /** The size of the galleries' tiles - backgrounds, frames, shapes, pictures - three, side by side. */
 export function TileSizeToggle() {
   const [size, setSize] = useTileSize();
-  const choices = [["small", "משבצות קטנות", "ק"], ["medium", "משבצות בינוניות", "ב"], ["large", "משבצות גדולות", "ג"]] as const;
+  // Whole words: "ק ב ג" alone did not say what they were on a phone, where there is no hovering for the hint (6.12.2026).
+  const choices = [["small", "משבצות קטנות", "קטן"], ["medium", "משבצות בינוניות", "בינוני"], ["large", "משבצות גדולות", "גדול"]] as const;
   return (
     <span className="inline-flex rounded-md border p-0.5" role="radiogroup" aria-label="גודל המשבצות בגלריות" data-testid="tile-size">
       {choices.map(([id, label, short]) => (
         <button key={id} type="button" role="radio" aria-checked={size === id} aria-label={label} title={label}
           onClick={() => setSize(id)}
-          className={`inline-flex h-6 min-w-6 items-center justify-center rounded px-1 text-[11px] font-medium ${size === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+          className={`inline-flex h-7 min-w-6 items-center justify-center rounded px-2 text-xs font-medium ${size === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
           {short}
         </button>
       ))}
@@ -647,8 +648,8 @@ export function TileSizeToggle() {
 export function EditorViewBar() {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1" data-testid="editor-view-bar">
-      <span className="flex items-center gap-1.5">גלריות: <TileSizeToggle /></span>
-      <span className="flex items-center gap-1.5">סליידרים: <SliderLayoutToggle /></span>
+      <span className="flex items-center gap-1.5">גודל התמונות: <TileSizeToggle /></span>
+      <span className="flex items-center gap-1.5">פסי הכוונון: <SliderLayoutToggle /></span>
     </span>
   );
 }
