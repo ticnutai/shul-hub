@@ -481,7 +481,7 @@ function OccasionDialog({
               <Stepper
                 label="משך מסך המועד"
                 value={o.seconds}
-                min={10}
+                min={5}
                 max={600}
                 step={5}
                 format={(v) => `${v} שניות`}

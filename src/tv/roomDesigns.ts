@@ -60,6 +60,12 @@ interface Room {
   frame?: string;
   panels: Panel[];
   free: Free[];
+  /**
+   * All its words in Frank Ruhl at its heaviest: dark letters straight on a
+   * painted parchment read faint in David's thin strokes from across the hall
+   * (the Chanukah rooms, 6.12.2026).
+   */
+  heavy?: boolean;
 }
 
 const ROOMS: Room[] = [
@@ -292,7 +298,7 @@ const ROOMS: Room[] = [
    */
   {
     id: 'hanukkahvelvet', name: 'חנוכה — קטיפה וזהב', picture: '/new-shul-assets/room-hanukkah-velvet.webp', theme: 'stone',
-    ink: '#1c0a03', accent: '#7a0f0f', board: 'transparent', frame: 'transparent',
+    ink: '#1c0a03', accent: '#7a0f0f', board: 'transparent', frame: 'transparent', heavy: true,
     panels: [
       { key: 'prayers', name: 'זמני תפילות', rect: [72.8, 16.2, 19.1, 62.5], binding: 'prayers', shape: 'arch', rows: 6, size: 2.8 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [8.1, 16, 19.3, 62.7], binding: 'lessons', shape: 'arch', rows: 4, size: 2.4 },
@@ -308,7 +314,7 @@ const ROOMS: Room[] = [
   },
   {
     id: 'hanukkahstone', name: 'חנוכה — אבן ירושלמית', picture: '/new-shul-assets/room-hanukkah-stone.webp', theme: 'stone',
-    ink: '#1e1108', accent: '#6e3410', board: 'transparent', frame: 'transparent',
+    ink: '#1e1108', accent: '#6e3410', board: 'transparent', frame: 'transparent', heavy: true,
     panels: [
       { key: 'prayers', name: 'זמני תפילות', rect: [72.6, 15, 17.6, 62.5], binding: 'prayers', shape: 'arch', rows: 6, size: 2.6 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [9.8, 15, 17.2, 62.5], binding: 'lessons', shape: 'arch', rows: 4, size: 2.15 },
@@ -324,7 +330,7 @@ const ROOMS: Room[] = [
   },
   {
     id: 'hanukkahnight', name: 'חנוכה — לילה כחול', picture: '/new-shul-assets/room-hanukkah-night.webp', theme: 'stone',
-    ink: '#0c1530', accent: '#6a4a0c', board: 'transparent', frame: 'transparent',
+    ink: '#0c1530', accent: '#6a4a0c', board: 'transparent', frame: 'transparent', heavy: true,
     panels: [
       { key: 'prayers', name: 'זמני תפילות', rect: [72, 19.9, 17.1, 59], binding: 'prayers', shape: 'arch', rows: 6, size: 2.6 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [10.8, 19.9, 17.1, 59], binding: 'lessons', shape: 'arch', rows: 4, size: 2.15 },
@@ -340,7 +346,7 @@ const ROOMS: Room[] = [
   },
   {
     id: 'hanukkahcandles', name: 'חנוכה — חנוכיית זהב', picture: '/new-shul-assets/room-hanukkah-candles.webp', theme: 'stone',
-    ink: '#1c0a03', accent: '#7a0f0f', board: 'transparent', frame: 'transparent',
+    ink: '#1c0a03', accent: '#7a0f0f', board: 'transparent', frame: 'transparent', heavy: true,
     panels: [
       { key: 'prayers', name: 'זמני תפילות', rect: [73.8, 15, 18.9, 70], binding: 'prayers', shape: 'arch', rows: 6, size: 2.8 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [7.3, 15.3, 18.8, 69.9], binding: 'lessons', shape: 'arch', rows: 4, size: 2.4 },
@@ -357,7 +363,7 @@ const ROOMS: Room[] = [
   {
     // Chanukah's pictures: the synagogue's own, uploaded to the occasion, in turns in a great gilded frame (occasionPictures).
     id: 'hanukkahgallery', name: 'חנוכה — תמונות', picture: '/new-shul-assets/room-hanukkah-gallery.webp', theme: 'stone',
-    ink: '#1c0a03', accent: '#7a0f0f', board: 'transparent', frame: 'transparent',
+    ink: '#1c0a03', accent: '#7a0f0f', board: 'transparent', frame: 'transparent', heavy: true,
     panels: [
       // The frame's dark inside: a container of its own, as every panel of a painted room is.
       { key: 'pictures', name: 'תמונות המועד', rect: [18.6, 27.2, 62.8, 51], binding: 'occasionPictures', shape: 'rectangle', bare: true, size: 2 },
@@ -373,7 +379,8 @@ function make(r: Room): SavedDesign {
   const containers: PartContainer[] = [];
   const el = (key: string, kind: BoardElement['kind'], name: string, rect: Rect, extra: Partial<BoardElement> = {}) => {
     const [x, y, width, height] = rect;
-    elements.push({ ...newElement(kind), id: `room_${r.id}_${key}`, name, x, y, width, height, color: r.ink, fill: 'transparent', ...extra });
+    const heavy: Partial<BoardElement> = r.heavy && kind === 'text' ? { font: 'frank', weight: 'black' } : {};
+    elements.push({ ...newElement(kind), id: `room_${r.id}_${key}`, name, x, y, width, height, color: r.ink, fill: 'transparent', ...heavy, ...extra });
   };
   // The picture, whole: the main background, painted (containerParts' isBackdrop).
   el('picture', 'image', `רקע המקור - ${r.name}`, [0, 0, 100, 100], { image: r.picture, fit: 'cover' });

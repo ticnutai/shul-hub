@@ -63,8 +63,8 @@ export interface BoardElement {
   symbol?: string;
   /** The text's own font, of those the board loads; absent - the board's font. */
   font?: ElementFont;
-  /** Absent: bold, as every part was drawn until now. */
-  weight?: 'normal' | 'bold';
+  /** Absent: bold, as every part was drawn until now. "black": the font's heaviest, for letters over a painted picture (the Chanukah rooms). */
+  weight?: 'normal' | 'bold' | 'black';
   italic?: boolean;
   /** Absent: centred. */
   align?: 'right' | 'center' | 'left';
@@ -95,7 +95,7 @@ export const wraps = (e: BoardElement) => e.wrap ?? (e.kind === 'text' && !e.bin
 /** The letters of a part: its font, weight, slant, alignment and shadow. */
 export function textLook(e: BoardElement): CSSProperties {
   return {
-    fontWeight: e.weight === 'normal' ? 400 : 700,
+    fontWeight: e.weight === 'normal' ? 400 : e.weight === 'black' ? 900 : 700,
     textAlign: e.align ?? 'center',
     ...(e.font ? { fontFamily: `${ELEMENT_FONTS[e.font].family}, "Segoe UI", system-ui, sans-serif` } : {}),
     ...(e.italic ? { fontStyle: 'italic' } : {}),
@@ -177,7 +177,7 @@ export function normalizeElements(raw: unknown): BoardElement[] {
         ? { alternateTexts: v.alternateTexts.slice(0, 6).map((t: string) => t.slice(0, 80)), alternateSeconds: Math.round(n(v.alternateSeconds, 20, 5, 300)) } : {}),
       ...(typeof v.symbol === 'string' && /^[a-z]{1,20}$/.test(v.symbol) ? { symbol: v.symbol } : {}),
       ...(typeof v.font === 'string' && v.font in ELEMENT_FONTS ? { font: v.font as ElementFont } : {}),
-      ...(v.weight === 'normal' || v.weight === 'bold' ? { weight: v.weight as 'normal' | 'bold' } : {}),
+      ...(v.weight === 'normal' || v.weight === 'bold' || v.weight === 'black' ? { weight: v.weight as 'normal' | 'bold' | 'black' } : {}),
       ...(v.italic === true ? { italic: true } : {}),
       ...(v.align === 'right' || v.align === 'center' || v.align === 'left' ? { align: v.align as 'right' | 'center' | 'left' } : {}),
       ...(v.shadow === true ? { shadow: true } : {}),

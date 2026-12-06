@@ -93,9 +93,11 @@ describe("seasonal insertions (Eretz Yisrael)", () => {
       "משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה · על הניסים · הלל שלם",
     );
     // Rosh Chodesh Tevet inside Chanukah: יעלה ויבוא too, and still the whole Hallel, not the half.
-    expect(seasonalPrayers(new Date("2026-12-10T10:00:00")).text).toBe(
-      "משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה · יעלה ויבוא · על הניסים · הלל שלם",
-    );
+    // Both its days: ל' כסלו (10.12.2026) and א' טבת (11.12.2026).
+    for (const day of ["2026-12-10T10:00:00", "2026-12-11T10:00:00"])
+      expect(seasonalPrayers(new Date(day)).text).toBe(
+        "משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה · יעלה ויבוא · על הניסים · הלל שלם",
+      );
     expect(seasonalPrayers(new Date("2026-12-13T10:00:00")).text).toBe("משיב הרוח ומוריד הגשם · ותן טל ומטר לברכה");
   });
   it("Purim: על הניסים, and no Hallel", () => {

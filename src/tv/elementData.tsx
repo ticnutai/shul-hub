@@ -9,6 +9,7 @@ import { useFitList } from './useFitList';
 import { DEFAULT_NEXT_MARK, fadesPast, pastOpacity, inkOn, markAlpha, markColour, nextRow, tint, nextRowStyle, rowPast } from './nextMark';
 import { jerusalemMinutes } from './useBoardData';
 import { listPage, useListPaging } from './listPaging';
+import { pictureGroups, type PictureSize } from './pictureGroups';
 
 import type { ElementData } from './elementContent';
 export type { ElementData } from './elementContent';
@@ -59,8 +60,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
   if (e.binding === 'occasionPictures') {
     const pics = data.occasionPictures ?? [];
     if (!pics.length) return <div data-content-binding="occasionPictures" style={{ ...style, display: 'grid', placeItems: 'center', fontSize: '2.2cqh' }}>מעלים תמונות למועד בעורך, בלשונית "מועדים"</div>;
-    const src = pics[turnOf(pics.length, e.alternateSeconds ?? 20, data.now)];
-    return <PictureTurn key={src} src={src} />;
+    return <PictureTurns pics={pics} frame={(e.width * 16) / (e.height * 9)} seconds={e.alternateSeconds ?? 20} />;
   }
   if(e.binding==='announcements' && !wraps(e)) return <Notices text={data.announcements ?? ''} e={e} />;
   // The day's line, too long on a day with much to say (Rosh Chodesh in Chanukah): its parts in turns.
@@ -103,7 +103,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
     {(scrolling ? rows : rows.slice(page * per, page * per + per)).map((row, i) => { const [label,time]=row; const at = scrolling ? i : page * per + i; const isNext = at === next; const key=e.binding==='zmanim'?data.zmanKeys?.[data.zmanim!.indexOf(row)]:undefined; return <div key={key??i} data-zman={key} data-next={isNext || undefined} className={deadlines.some(a=>a.event===key)?'tv-zman-warning':undefined} style={{ flex: scrolling ? `0 0 ${e.height / count}cqh` : `0 0 ${100/count}%`, ...(scrolling ? {} : { minHeight: 0, fontSize: 'calc(1em * var(--row-fit, 1))' }), display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: compact ? '2.5cqw' : '1cqw', lineHeight: 1.2, position: 'relative', ...(isNext ? nextRowStyle(mark, e.color) : dim && rowPast(time, nowMin) ? { opacity: pastOpacity(mark) } : {}) }}>
       {isNext && mark.shape === 'badge' && <span data-next-badge style={{ flexShrink: 0, background: tint(markColour(mark, e.color), markAlpha(mark)), color: inkOn(markColour(mark, e.color)), borderRadius: '0.6cqh', padding: '0 0.6cqw', fontSize: '.6em', lineHeight: 1.5 }}>הבא</span>}
       {isNext && mark.shape === 'dot' && <span data-next-dot className="tv-next-dot" style={{ flexShrink: 0, width: '0.7em', height: '0.7em', borderRadius: '50%', background: tint(markColour(mark, e.color), markAlpha(mark)) }} />}
-      {e.binding==='lessons' ? <><span style={{minWidth:0}}>{label.split(' · ')[0]}<small style={{display:'block',fontSize:'.72em',fontWeight:400,marginTop:'.4cqh'}}>{label.split(' · ').slice(1).join(' · ')}</small></span><span style={{flexShrink:0,textAlign:'left'}}><b dir="ltr">{time.split(' · ')[0]}</b><small style={{display:'block',fontSize:'.65em',fontWeight:400}}>{time.split(' · ').slice(1).join(' · ')}</small></span></> : <>{wraps(e) ? <span style={{ flex: compact ? '0 1 auto' : '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.1 }}>{label}</span> : <FitLabel text={label} grow={!compact} />}<b dir="ltr" style={{ whiteSpace: 'nowrap' }}>{time}</b></>}
+      {e.binding==='lessons' ? <><span style={{minWidth:0}}>{label.split(' · ')[0]}<small style={{display:'block',fontSize:'.72em',fontWeight:e.weight==='black'?700:400,marginTop:'.4cqh'}}>{label.split(' · ').slice(1).join(' · ')}</small></span><span style={{flexShrink:0,textAlign:'left'}}><b dir="ltr">{time.split(' · ')[0]}</b><small style={{display:'block',fontSize:'.65em',fontWeight:e.weight==='black'?700:400}}>{time.split(' · ').slice(1).join(' · ')}</small></span></> : <>{wraps(e) ? <span style={{ flex: compact ? '0 1 auto' : '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.1 }}>{label}</span> : <FitLabel text={label} grow={!compact} />}<b dir="ltr" style={{ whiteSpace: 'nowrap' }}>{time}</b></>}
     </div>;})}
     {!rows.length && <span style={{ margin: 'auto', fontSize: '.65em' }}>{e.binding==='zmanim'?'לא נבחרו זמני יום':`לא הוגדרו ${e.binding === 'prayers' ? 'תפילות להיום' : 'שיעורים להיום'}`}</span>}
   </FitList>;
@@ -173,13 +173,75 @@ function Notices({ text, e, binding = 'announcements', split = /\n\n/ }: { text:
  * softened copy of itself, so the frame is never left with bare sides. Each
  * comes in with a short fade.
  */
-function PictureTurn({ src }: { src: string }) {
+function PictureTurn({ group }: { group: PictureSize[] }) {
+  const back = <img src={group[0].src} alt="" aria-hidden style={{ position: 'absolute', inset: '-6%', width: '112%', height: '112%', objectFit: 'cover', filter: 'blur(2.5cqh) brightness(0.55)' }} />;
+  if (group.length === 1)
+    return (
+      <div data-content-binding="occasionPictures" className="tv-picture-turn" style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#000' }}>
+        {back}
+        <img src={group[0].src} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+      </div>
+    );
+  // Upright photos side by side, each in a small gilded frame of its own (pictureGroups.ts).
   return (
-    <div data-content-binding="occasionPictures" className="tv-picture-turn" style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#000' }}>
-      <img src={src} alt="" aria-hidden style={{ position: 'absolute', inset: '-6%', width: '112%', height: '112%', objectFit: 'cover', filter: 'blur(2.5cqh) brightness(0.55)' }} />
-      <img src={src} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+    <div data-content-binding="occasionPictures" data-pictures-together={group.length} className="tv-picture-turn" style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#000' }}>
+      {back}
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', alignItems: 'stretch', gap: '1cqw', padding: '1.4cqh 1cqw', boxSizing: 'border-box' }}>
+        {group.map((p) => (
+          <div key={p.src} style={{ height: '100%', aspectRatio: String(p.ratio ?? 0.5625), maxWidth: `calc((100% - ${group.length - 1}cqw) / ${group.length})`, flex: '0 1 auto', boxSizing: 'border-box', border: '0.45cqh solid #d9b765', borderRadius: '0.6cqh', boxShadow: '0 0 0 0.2cqh #6b4a12, 0 0.6cqh 1.6cqh rgba(0, 0, 0, 0.6)', overflow: 'hidden', background: '#000' }}>
+            <img src={p.src} alt="" style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }} />
+          </div>
+        ))}
+      </div>
     </div>
   );
+}
+
+/** Each picture's width over its height, once loaded - kept, so a picture is measured once. */
+const PICTURE_RATIOS = new Map<string, number>();
+function usePictureRatios(pics: string[]): PictureSize[] {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    let live = true;
+    for (const src of pics) {
+      if (PICTURE_RATIOS.has(src)) continue;
+      const img = new Image();
+      img.onload = () => {
+        if (img.naturalWidth && img.naturalHeight) PICTURE_RATIOS.set(src, img.naturalWidth / img.naturalHeight);
+        if (live) redraw((n) => n + 1);
+      };
+      img.src = src;
+    }
+    return () => { live = false; };
+  }, [pics.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  return pics.map((src) => ({ src, ratio: PICTURE_RATIOS.get(src) ?? null }));
+}
+
+/**
+ * The turn each set of pictures is at, kept between its showings: a page of
+ * pictures shown for a glance between the times (5 seconds after 20) shows
+ * the next ones each time it comes round, not whichever the clock lands on.
+ */
+const PICTURE_TURN = new Map<string, number>();
+function PictureTurns({ pics, frame, seconds }: { pics: string[]; frame: number; seconds: number }) {
+  const sizes = usePictureRatios(pics);
+  // Until every picture is measured, one at a time as before: the groups are not reshuffled under the eye.
+  const groups = sizes.every((p) => p.ratio !== null) ? pictureGroups(sizes, frame) : sizes.map((p) => [p]);
+  const set = pics.join('|');
+  const [turn, setTurn] = useState(() => {
+    const next = (PICTURE_TURN.get(set) ?? -1) + 1;
+    PICTURE_TURN.set(set, next);
+    return next;
+  });
+  useEffect(() => {
+    const id = window.setInterval(() => setTurn((t) => {
+      PICTURE_TURN.set(set, t + 1);
+      return t + 1;
+    }), Math.max(3, seconds) * 1000);
+    return () => window.clearInterval(id);
+  }, [set, seconds]);
+  const group = groups[turn % groups.length];
+  return <PictureTurn key={group.map((p) => p.src).join('|')} group={group} />;
 }
 
 /**

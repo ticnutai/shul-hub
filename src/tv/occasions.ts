@@ -416,7 +416,8 @@ export function normalizeOccasions(
         : {}),
       banner: r.banner === true,
       overlap: oneOf(r.overlap, ["only", "together", "separate"] as const, d.overlap),
-      seconds: clamp(r.seconds, d.seconds, 10, 600),
+      // From 5 seconds: a page of pictures between the times, a glance (the gabbai, 6.12.2026).
+      seconds: clamp(r.seconds, d.seconds, 5, 600),
       elements: CARD_ELEMENTS.filter((e) => Array.isArray(r.elements) && r.elements.includes(e)),
       blocks: OCCASION_BLOCKS.filter((b) => blockIds.includes(b) && Array.isArray(r.blocks) && r.blocks.includes(b)),
       ...(r.blocksOff === true ? { blocksOff: true } : {}),

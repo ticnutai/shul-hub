@@ -78,6 +78,14 @@ describe("what the siddur says today", () => {
     expect(get("chanukah")?.label).toBe("נרות חנוכה: נר 3");
   });
 
+  it("Rosh Chodesh Tevet, inside Chanukah: the whole Hallel, not the half - both its days", () => {
+    for (const day of ["2026-12-10", "2026-12-11"]) {
+      const { get } = at(day);
+      expect(get("hallel")?.label).toBe("הלל שלם");
+      expect(get("alhanisim")?.say).toBe(true);
+    }
+  });
+
   it("Rosh Chodesh: half Hallel and its own Musaf", () => {
     const { get } = at("2026-10-12");
     expect(get("hallel")?.label).toBe("חצי הלל");
