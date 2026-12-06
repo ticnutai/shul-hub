@@ -37,7 +37,8 @@ export function shabbatInfo(now: Date, zmanimOn: (d: Date) => Zmanim): { title: 
 }
 
 export function elementData(slides: BoardSlide[], now: Date, context?: {config:TvConfig; name:string; zmanim:Zmanim; zmanimOn?: (d: Date) => Zmanim; endMinutes?: number}): ElementData {
-  const flat = (s: BoardSlide[]): BoardSlide[] => s.flatMap(x => x.kind === 'composed' ? flat(x.parts.flatMap(p => p.slide ? [p.slide] : [])) : [x]);
+  // An occasion that holds the board carries the day's prayers and shiurim it put aside (useBoardData's withOccasions).
+  const flat = (s: BoardSlide[]): BoardSlide[] => s.flatMap(x => x.kind === 'composed' ? flat(x.parts.flatMap(p => p.slide ? [p.slide] : [])) : x.kind === 'occasion' && x.content ? [x, ...x.content] : [x]);
   const seen = new Set<string>();
   const prayers: [string, string][] = [], lessons: [string, string][] = [];
   for (const s of flat(slides)) {

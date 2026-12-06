@@ -92,3 +92,18 @@ describe("an occasion's own screen", () => {
     expect(slides[0].kind).toBe("occasion");
   });
 });
+
+/**
+ * An occasion that holds the board (Shabbat; Chanukah at אפי קפיטל, 6.12.2026)
+ * puts the ordinary screens aside - but a kit it wears still lists the day's
+ * prayers: they ride on its card (`content`), for the kit's parts.
+ */
+describe("an occasion that holds the board, and the day's prayers", () => {
+  it("carries them on its card", () => {
+    const config = normalizeTvConfig(JSON.parse(JSON.stringify(DEFAULT_TV_CONFIG)));
+    const slides = buildSlides(data, config, SATURDAY, z);
+    expect(slides.every((s) => s.kind === "occasion")).toBe(true);
+    const card = slides.find((s) => s.kind === "occasion");
+    expect(card?.kind === "occasion" && card.content?.some((s) => s.kind === "prayer")).toBe(true);
+  });
+});

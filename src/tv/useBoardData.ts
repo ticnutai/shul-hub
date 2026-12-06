@@ -126,6 +126,12 @@ export type BoardSlide =
       settings: Settings | null;
       endMinutes: number;
       schedules: DaySchedule[];
+      /**
+       * When it holds the board: the day's prayers and shiurim it put aside,
+       * for the parts of a kit it wears (elementContent). Without them a kit on
+       * such a screen said "לא הוגדרו תפילות להיום" all through Chanukah.
+       */
+      content?: BoardSlide[];
     })
   /**
    * A screen the gabbai built in the composer: several blocks at once.
@@ -445,7 +451,10 @@ function withOccasions(board: BoardSlide[], built: BoardSlide[], config: TvConfi
     ];
   });
   const hold = shown.some((p) => pageDisplay(p) === "hold");
-  return hold ? slides : [...board, ...slides];
+  if (!hold) return [...board, ...slides];
+  // The ordinary screens are put aside, not what is in them: a kit worn on the occasion's screen still lists the day's prayers and shiurim.
+  const content = built.filter((s) => s.kind === "prayer" || s.kind === "shiurim");
+  return content.length ? slides.map((s) => (s.kind === "occasion" ? { ...s, content } : s)) : slides;
 }
 
 const occasionPagesEnd = (config: TvConfig, data: BoardData) =>
