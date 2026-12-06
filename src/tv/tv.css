@@ -2312,7 +2312,8 @@
    the full board, the code only tells the admin how to adopt it. */
 .tv-pairing {
   position: absolute;
-  z-index: 25;
+  /* Above the festival's picture (.tv-event-splash, 40): on Chanukah a new box showed its dreidel over the code, and nobody could pair it (6.12.2026). */
+  z-index: 45;
   left: var(--tv-safe-x);
   bottom: calc(var(--u) * 9);
   display: flex;

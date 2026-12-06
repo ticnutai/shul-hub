@@ -54,6 +54,11 @@ interface Props {
   unlock?: (pin: string) => Promise<boolean>;
   /** Overridden in tests; on the wall the board reloads onto the new synagogue. */
   reload?: () => void;
+  /**
+   * The screen is not paired to a synagogue yet: its pairing code ("" while it has none).
+   * No synagogue - no code of one to open the menu with, and nothing to choose: the menu says how to pair it instead.
+   */
+  unpaired?: string | null;
 }
 
 type Row =
@@ -78,6 +83,7 @@ export function ScreenMenu({
   onWear,
   unlock,
   reload,
+  unpaired = null,
 }: Props) {
   /**
    * The synagogue's code, before anything in the menu can be reached: whoever
@@ -177,7 +183,8 @@ export function ScreenMenu({
     setWearing(null);
     setWorn(null);
     pinRef.current = "";
-    if (!unlock) {
+    // Not paired: no synagogue whose code it could ask for - and choosing one is what such a screen needs.
+    if (!unlock || unpaired !== null) {
       setLock("open");
       return;
     }
@@ -199,7 +206,8 @@ export function ScreenMenu({
 
   const rows: Row[] = [
     ...(canSwitch ? communities ?? [] : []).map((community) => ({ kind: "community" as const, community })),
-    { kind: "look" as const },
+    // The kits are worn on the synagogue's screens: not from a screen that belongs to none yet.
+    ...(unpaired === null ? [{ kind: "look" as const }] : []),
     // A way out that needs nothing but the arrows and OK.
     //
     // The obvious way out is Back, and on this hardware Back never reaches
@@ -407,6 +415,7 @@ export function ScreenMenu({
 
   if (!open) return null;
 
+
   if (lock !== "open") {
     return (
       <div className="tv-menu" role="dialog" aria-label="קוד לתפריט" data-testid="screen-menu">
@@ -436,6 +445,12 @@ export function ScreenMenu({
     <div className="tv-menu" role="dialog" aria-label="בחירת בית כנסת" data-testid="screen-menu">
       <div className="tv-menu-card">
         <div className="tv-menu-title">באיזה בית כנסת המסך הזה</div>
+        {unpaired !== null && (
+          <div className="tv-menu-note" data-testid="screen-menu-unpaired">
+            המסך עוד לא מחובר לבית כנסת. הגבאי מחבר אותו באפליקציה: תצוגות ← מסכים מחוברים ← צימוד מסך חדש, עם הקוד{" "}
+            <b dir="ltr">{unpaired.slice(0, 3)} {unpaired.slice(3)}</b>
+          </div>
+        )}
 
         {error && <div className="tv-menu-note is-error">{error}</div>}
         {confirm && (

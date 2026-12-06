@@ -764,6 +764,8 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
             board={baseConfig}
             onWear={wearFromRemote}
             unlock={web ? undefined : remoteUnlock}
+            // Unpaired as the server says it (a pairing code given) - not the moments before the first answer, or offline.
+            unpaired={!web && device && !device.approved && device.pairingCode ? device.pairingCode : null}
           />
           {toast && <div className="tv-toast">{toast}</div>}
           {demoOn && <div className="tv-demo-tag">דוגמת תזכורת · לא אמיתית</div>}
@@ -775,7 +777,7 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
               <span className="tv-pairing-code">
                 {device.pairingCode.slice(0, 3)} {device.pairingCode.slice(3)}
               </span>
-              <span className="tv-pairing-hint">באתר: ניהול ← לוח תצוגה ← צימוד מסך</span>
+              <span className="tv-pairing-hint">אצל הגבאי: תצוגות ← מסכים מחוברים ← צימוד מסך חדש</span>
             </div>
           )}
 

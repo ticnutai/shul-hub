@@ -165,6 +165,16 @@ describe("the synagogue menu on the screen", () => {
     expect(props.onWear).toHaveBeenCalledWith(expect.objectContaining({ id: "d_room_hanukkahstone" }), "1204");
   });
 
+  it("on a screen not paired yet: no code asked, the synagogues to choose from, and how to pair it - but no kits", async () => {
+    const unlock = vi.fn(() => Promise.resolve(false));
+    show({ unlock, unpaired: "344575" });
+    await screen.findByText(MAIN.name);
+    expect(screen.getByTestId("screen-menu-unpaired").textContent).toContain("344 575");
+    expect(screen.queryByTestId("screen-menu-pin")).toBeNull();
+    expect(screen.queryByTestId("screen-menu-look")).toBeNull();
+    expect(unlock).not.toHaveBeenCalled();
+  });
+
   it("with no code set, opens straight away", async () => {
     show({ unlock: vi.fn(() => Promise.resolve(true)) });
     await screen.findByText(MAIN.name);
