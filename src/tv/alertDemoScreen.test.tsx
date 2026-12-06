@@ -21,7 +21,7 @@ const link = { log: vi.fn(), reportNow: vi.fn() };
 vi.mock("./useDeviceLink", () => ({
   useDeviceLink: (o: { onCommand: typeof onCommand }) => {
     onCommand = o.onCommand;
-    return { status: { approved: true, online: true, name: "מסך בית הכנסת" }, link: { current: link }, config: structuredClone(DEFAULT_TV_CONFIG), configUpdatedAt: null };
+    return { status: { approved: true, online: true, name: "מסך בית הכנסת" }, link: { current: link }, config: structuredClone(DEFAULT_TV_CONFIG), configUpdatedAt: "2026-10-01T10:00:00Z" };
   },
 }));
 vi.mock("./useBoardData", async (orig) => ({ ...(await orig<typeof import("./useBoardData")>()), useBoardData: () => data }));

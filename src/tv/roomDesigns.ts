@@ -29,6 +29,8 @@ interface Panel {
   bare?: boolean;
   /** Its words break into lines (a one-line content, such as the prayer's additions). */
   wrap?: boolean;
+  /** Its rows in the middle, each name beside its time (elementData's compact rows). */
+  align?: 'center';
 }
 interface Free {
   key: string;
@@ -288,11 +290,11 @@ const ROOMS: Room[] = [
    */
   {
     id: 'hanukkahvelvet', name: 'חנוכה — קטיפה וזהב', picture: '/new-shul-assets/room-hanukkah-velvet.webp', theme: 'stone',
-    ink: '#3d1a0e', accent: '#8c1c16', board: '#fffaf026', frame: 'transparent',
+    ink: '#3d1a0e', accent: '#8c1c16', board: 'transparent', frame: 'transparent',
     panels: [
       { key: 'prayers', name: 'זמני תפילות', rect: [72.8, 16.2, 19.1, 62.5], binding: 'prayers', shape: 'arch', rows: 6, size: 2.8 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [8.1, 16, 19.3, 62.7], binding: 'lessons', shape: 'arch', rows: 4, size: 2.4 },
-      { key: 'zmanim', name: 'זמני היום', rect: [37.5, 33.4, 25, 23.4], binding: 'zmanim', shape: 'rounded', rows: 6, size: 2.05 },
+      { key: 'zmanim', name: 'זמני היום', rect: [36.5, 33.4, 27, 23.6], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
     ],
     free: [
       { key: 'title', name: 'שם בית הכנסת', rect: [37, 6.6, 26, 5.6], binding: 'title', size: 3.3 },
@@ -304,11 +306,11 @@ const ROOMS: Room[] = [
   },
   {
     id: 'hanukkahstone', name: 'חנוכה — אבן ירושלמית', picture: '/new-shul-assets/room-hanukkah-stone.webp', theme: 'stone',
-    ink: '#3b2614', accent: '#8a4a1a', board: '#fffaf026', frame: 'transparent',
+    ink: '#3b2614', accent: '#8a4a1a', board: 'transparent', frame: 'transparent',
     panels: [
       { key: 'prayers', name: 'זמני תפילות', rect: [72.6, 15, 17.6, 62.5], binding: 'prayers', shape: 'arch', rows: 6, size: 2.6 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [9.8, 15, 17.2, 62.5], binding: 'lessons', shape: 'arch', rows: 4, size: 2.15 },
-      { key: 'zmanim', name: 'זמני היום', rect: [37.5, 34.8, 25, 28], binding: 'zmanim', shape: 'rounded', rows: 7, size: 2.05 },
+      { key: 'zmanim', name: 'זמני היום', rect: [36.5, 34.6, 27, 28.2], binding: 'zmanim', shape: 'rounded', rows: 5, size: 2.6, align: 'center' },
     ],
     free: [
       { key: 'title', name: 'שם בית הכנסת', rect: [37.5, 8.6, 25, 5.4], binding: 'title', size: 3.3 },
@@ -320,11 +322,11 @@ const ROOMS: Room[] = [
   },
   {
     id: 'hanukkahnight', name: 'חנוכה — לילה כחול', picture: '/new-shul-assets/room-hanukkah-night.webp', theme: 'stone',
-    ink: '#1b2647', accent: '#7a5714', board: '#fffaf026', frame: 'transparent',
+    ink: '#1b2647', accent: '#7a5714', board: 'transparent', frame: 'transparent',
     panels: [
       { key: 'prayers', name: 'זמני תפילות', rect: [72, 19.9, 17.1, 59], binding: 'prayers', shape: 'arch', rows: 6, size: 2.6 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [10.8, 19.9, 17.1, 59], binding: 'lessons', shape: 'arch', rows: 4, size: 2.15 },
-      { key: 'zmanim', name: 'זמני היום', rect: [37.5, 36.6, 25, 22.4], binding: 'zmanim', shape: 'rounded', rows: 6, size: 2.05 },
+      { key: 'zmanim', name: 'זמני היום', rect: [36.5, 36.4, 27, 22.6], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
     ],
     free: [
       { key: 'title', name: 'שם בית הכנסת', rect: [36, 13, 28, 5.6], binding: 'title', size: 3.3 },
@@ -336,11 +338,11 @@ const ROOMS: Room[] = [
   },
   {
     id: 'hanukkahcandles', name: 'חנוכה — חנוכיית זהב', picture: '/new-shul-assets/room-hanukkah-candles.webp', theme: 'stone',
-    ink: '#3d1a0e', accent: '#8c1c16', board: '#fffaf026', frame: 'transparent',
+    ink: '#3d1a0e', accent: '#8c1c16', board: 'transparent', frame: 'transparent',
     panels: [
       { key: 'prayers', name: 'זמני תפילות', rect: [73.8, 15, 18.9, 70], binding: 'prayers', shape: 'arch', rows: 6, size: 2.8 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [7.3, 15.3, 18.8, 69.9], binding: 'lessons', shape: 'arch', rows: 4, size: 2.4 },
-      { key: 'zmanim', name: 'זמני היום', rect: [37, 33, 26, 24.8], binding: 'zmanim', shape: 'rounded', rows: 6, size: 2.05 },
+      { key: 'zmanim', name: 'זמני היום', rect: [35.6, 32.8, 28.8, 25], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
     ],
     free: [
       { key: 'title', name: 'שם בית הכנסת', rect: [37, 8.9, 26, 5.6], binding: 'title', size: 3.3 },
@@ -377,6 +379,7 @@ function make(r: Room): SavedDesign {
       ...(p.rows ? { rowsPerPage: p.rows } : {}),
       ...(p.binding === 'zmanim' ? { zmanKeys: [...ZMAN_DISPLAY_KEYS] } : {}),
       ...(p.wrap ? { wrap: true } : {}),
+      ...(p.align ? { align: p.align } : {}),
     });
   }
   for (const f of r.free) el(f.key, 'text', f.name, f.rect, { ...(f.binding ? { binding: f.binding } : {}), text: f.text ?? '', fontSize: f.size, color: f.accent ? r.accent : r.ink, ...(f.wrap ? { wrap: true } : {}) });

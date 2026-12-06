@@ -85,11 +85,19 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const page = scrolling ? 0 : listPage(pages, per, next, data.now, paging, e.pageSeconds ?? 15);
   // What is over, faded - its own setting, apart from the mark (nextMark.ts fadesPast).
   const dim = fadesPast(mark);
-  const list = <FitList fit={!scrolling} fitKey={`${page}|${next}|${rows.length}|${e.fontSize}|${e.font}|${count}`} onFloor={count > 1 ? () => setFewer((f) => f + 1) : undefined} binding={e.binding} style={{ ...style, display: 'flex', flexDirection: 'column', ...(scrolling ? { height: 'auto' } : {}) }}>
-    {(scrolling ? rows : rows.slice(page * per, page * per + per)).map((row, i) => { const [label,time]=row; const at = scrolling ? i : page * per + i; const isNext = at === next; const key=e.binding==='zmanim'?data.zmanKeys?.[data.zmanim!.indexOf(row)]:undefined; return <div key={key??i} data-zman={key} data-next={isNext || undefined} className={deadlines.some(a=>a.event===key)?'tv-zman-warning':undefined} style={{ flex: scrolling ? `0 0 ${e.height / count}cqh` : `0 0 ${100/count}%`, ...(scrolling ? {} : { minHeight: 0, fontSize: 'calc(1em * var(--row-fit, 1))' }), display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1cqw', lineHeight: 1.2, position: 'relative', ...(isNext ? nextRowStyle(mark, e.color) : dim && rowPast(time, nowMin) ? { opacity: pastOpacity(mark) } : {}) }}>
+  /**
+   * A list the gabbai centred (align "center"): a small table in the middle
+   * of the frame - the names in a column, the times in a column beside them -
+   * and "הבא" marked across that table alone, not a band across the whole
+   * frame with the name far from its time (the day's zmanim in a Chanukah
+   * kit, 6.12.2026).
+   */
+  const compact = e.align === 'center' && e.binding !== 'lessons';
+  const list = <FitList fit={!scrolling} fitKey={`${page}|${next}|${rows.length}|${e.fontSize}|${e.font}|${count}`} onFloor={count > 1 ? () => setFewer((f) => f + 1) : undefined} binding={e.binding} style={{ ...style, display: 'flex', flexDirection: 'column', ...(scrolling ? { height: 'auto' } : {}), ...(compact ? { width: 'fit-content', maxWidth: '100%', marginInline: 'auto' } : {}) }}>
+    {(scrolling ? rows : rows.slice(page * per, page * per + per)).map((row, i) => { const [label,time]=row; const at = scrolling ? i : page * per + i; const isNext = at === next; const key=e.binding==='zmanim'?data.zmanKeys?.[data.zmanim!.indexOf(row)]:undefined; return <div key={key??i} data-zman={key} data-next={isNext || undefined} className={deadlines.some(a=>a.event===key)?'tv-zman-warning':undefined} style={{ flex: scrolling ? `0 0 ${e.height / count}cqh` : `0 0 ${100/count}%`, ...(scrolling ? {} : { minHeight: 0, fontSize: 'calc(1em * var(--row-fit, 1))' }), display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: compact ? '2.5cqw' : '1cqw', lineHeight: 1.2, position: 'relative', ...(isNext ? nextRowStyle(mark, e.color) : dim && rowPast(time, nowMin) ? { opacity: pastOpacity(mark) } : {}) }}>
       {isNext && mark.shape === 'badge' && <span data-next-badge style={{ flexShrink: 0, background: tint(markColour(mark, e.color), markAlpha(mark)), color: inkOn(markColour(mark, e.color)), borderRadius: '0.6cqh', padding: '0 0.6cqw', fontSize: '.6em', lineHeight: 1.5 }}>הבא</span>}
       {isNext && mark.shape === 'dot' && <span data-next-dot className="tv-next-dot" style={{ flexShrink: 0, width: '0.7em', height: '0.7em', borderRadius: '50%', background: tint(markColour(mark, e.color), markAlpha(mark)) }} />}
-      {e.binding==='lessons' ? <><span style={{minWidth:0}}>{label.split(' · ')[0]}<small style={{display:'block',fontSize:'.72em',fontWeight:400,marginTop:'.4cqh'}}>{label.split(' · ').slice(1).join(' · ')}</small></span><span style={{flexShrink:0,textAlign:'left'}}><b dir="ltr">{time.split(' · ')[0]}</b><small style={{display:'block',fontSize:'.65em',fontWeight:400}}>{time.split(' · ').slice(1).join(' · ')}</small></span></> : <>{wraps(e) ? <span style={{ flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.1 }}>{label}</span> : <FitLabel text={label} />}<b dir="ltr" style={{ whiteSpace: 'nowrap' }}>{time}</b></>}
+      {e.binding==='lessons' ? <><span style={{minWidth:0}}>{label.split(' · ')[0]}<small style={{display:'block',fontSize:'.72em',fontWeight:400,marginTop:'.4cqh'}}>{label.split(' · ').slice(1).join(' · ')}</small></span><span style={{flexShrink:0,textAlign:'left'}}><b dir="ltr">{time.split(' · ')[0]}</b><small style={{display:'block',fontSize:'.65em',fontWeight:400}}>{time.split(' · ').slice(1).join(' · ')}</small></span></> : <>{wraps(e) ? <span style={{ flex: compact ? '0 1 auto' : '1 1 auto', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.1 }}>{label}</span> : <FitLabel text={label} grow={!compact} />}<b dir="ltr" style={{ whiteSpace: 'nowrap' }}>{time}</b></>}
     </div>;})}
     {!rows.length && <span style={{ margin: 'auto', fontSize: '.65em' }}>{e.binding==='zmanim'?'לא נבחרו זמני יום':`לא הוגדרו ${e.binding === 'prayers' ? 'תפילות להיום' : 'שיעורים להיום'}`}</span>}
   </FitList>;
@@ -238,10 +246,10 @@ function FitBlock({ binding, text, e, onSpill }: { binding: string; text: string
  * narrow arch, and the rows stood uneven. A long one is made smaller - that
  * row alone - down to the floor of useFitLine, and only then ended with "...".
  */
-function FitLabel({ text }: { text: string }) {
+function FitLabel({ text, grow = true }: { text: string; grow?: boolean }) {
   const ref = useFitLine<HTMLSpanElement>(text, 0);
   return (
-    <span ref={ref} style={{ flex: '1 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 'calc(1em * var(--fit, 1))' }}>
+    <span ref={ref} style={{ flex: grow ? '1 1 auto' : '0 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 'calc(1em * var(--fit, 1))' }}>
       {text}
     </span>
   );

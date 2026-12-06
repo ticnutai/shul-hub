@@ -696,10 +696,27 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
    * it - has its pictures painted, then fades away over it (pageImages.ts).
    */
   const target = { config: shownConfig, index, cycle };
-  const [turn, setTurn] = useState<{ front: Turn; leaving: Turn | null }>(() => ({ front: { ...target, key: 0 }, leaving: null }));
-  const samePictures = pageImages(shownConfig) === pageImages(turn.front.config);
+  /**
+   * Coming up, the screen stays dark until it has its synagogue's settings
+   * and data - from the copy on the box or from the server - and the first
+   * page's pictures are painted. It used to show what it had at each moment:
+   * the default board (before it knew its synagogue), then the general
+   * Chanukah card on that default board, and only then the board's own
+   * Chanukah page - three screens in fifteen seconds at אפי קפיטל, 6.12.2026.
+   * A screen with no synagogue (being paired) is ready at once; one that has
+   * neither copy nor network shows what it has after ten seconds.
+   */
+  const [bootWaited, setBootWaited] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setBootWaited(true), 10_000);
+    return () => window.clearTimeout(id);
+  }, []);
+  const ready = web || bootWaited || !lastKnownCommunity() || (configUpdatedAt !== null && data.anyLoaded);
+  // Ready from the first moment (settings already in hand): the board at once.
+  const [turn, setTurn] = useState<{ front: Turn; leaving: Turn | null }>(() => ({ front: { ...target, key: 0, ...(ready ? {} : { blank: true }) }, leaving: null }));
+  const samePictures = !turn.front.blank && pageImages(shownConfig) === pageImages(turn.front.config);
   const front: Turn = samePictures ? { ...target, key: turn.front.key } : turn.front;
-  const next: Turn | null = samePictures ? null : { ...target, key: turn.front.key + 1 };
+  const next: Turn | null = samePictures || !ready ? null : { ...target, key: turn.front.key + 1 };
   const nextRef = useRef<HTMLDivElement | null>(null);
   const latest = useRef({ front, next });
   latest.current = { front, next };
@@ -708,7 +725,7 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
     if (nextKey === null) return;
     let on = true;
     const imgs = [...(nextRef.current?.querySelectorAll("img") ?? [])];
-    const painted = Promise.all(imgs.map((i) => i.decode().catch(() => undefined)));
+    const painted = Promise.all(imgs.map((i) => (typeof i.decode === "function" ? i.decode().catch(() => undefined) : undefined)));
     const late = new Promise((done) => window.setTimeout(done, 4000));
     void Promise.race([painted, late]).then(() =>
       // One frame more, so what was decoded is on the screen before the page in front goes.
@@ -842,6 +859,11 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
     <div className="tv-pages">
       {pages.map(([t, role]) => (
         <div key={t.key} ref={role === "next" ? nextRef : undefined} className={`tv-page is-${role}`} aria-hidden={role === "front" ? undefined : true}>
+          {t.blank ? (
+            <div className="tv-boot" data-testid="tv-boot">
+              {role === "front" ? overlay : null}
+            </div>
+          ) : (
           <TvBoard
             data={boardData}
             config={t.config}
@@ -854,6 +876,7 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
             paused={paused}
             overlay={role === "front" ? overlay : null}
           />
+          )}
         </div>
       ))}
     </div>
@@ -866,6 +889,8 @@ interface Turn {
   index: number;
   cycle: number;
   key: number;
+  /** The dark screen of coming up, before the board is ready to be shown. */
+  blank?: boolean;
 }
 
 /**
