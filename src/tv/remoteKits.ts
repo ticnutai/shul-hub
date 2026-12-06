@@ -38,6 +38,8 @@ export interface RemoteKitsNow {
 const MAX_FAVORITES = 5;
 /** Kits a screen can wear whole: a board of parts. */
 const wearable = (d: SavedDesign) => d.values.screenLayout === 'composition' && Boolean(d.values.elements?.length);
+/** A kit for a day's main screen: one with its times. A page of pictures alone is not offered as that. */
+const withTimes = (d: SavedDesign) => Boolean(d.values.elements?.some((e) => e.binding === 'prayers' || e.binding === 'zmanim' || e.binding === 'shabbat'));
 const kit = (d: SavedDesign, own: boolean): RemoteKit => ({
   id: d.id,
   name: d.name.replace(/\s*·\s*חלקים עצמאיים$/, ''),
@@ -54,7 +56,7 @@ export function remoteKitsNow(config: TvConfig, occasion: Occasion | null, catal
     const category = catalogCategory({ id: occasion.id, name: occasion.name });
     const own = config.designs.filter((d) => d.occasion === occasion.id);
     const worn = config.designs.find((d) => d.id === occasion.design);
-    const ofTheDay = category === 'כללי' ? [] : ready.filter((d) => wearable(d) && catalogCategory(d) === category);
+    const ofTheDay = category === 'כללי' ? [] : ready.filter((d) => wearable(d) && withTimes(d) && catalogCategory(d) === category);
     // The board's own for this day that are not a copy of one already listed.
     const mine = own.filter((d) => wearable(d) && !ofTheDay.some((r) => r.id === d.from));
     return {

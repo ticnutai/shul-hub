@@ -90,3 +90,12 @@ body {
     opacity: 0;
   }
 }
+
+/* An occasion's picture coming in its turn (elementData's PictureTurn). */
+.tv-picture-turn {
+  animation: tv-picture-in 900ms ease both;
+}
+@keyframes tv-picture-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

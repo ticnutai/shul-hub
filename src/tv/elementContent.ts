@@ -11,7 +11,9 @@ import { hebrewDayAt } from './hebrewDay';
 /** Each of the prayer's additions whole on its line: a part that breaks into lines breaks only between them ("ותן טל ומטר / לברכה" was one), the dot staying at the end of its line. */
 const keepTogether = (line: string) => line.split(' · ').map((s) => s.replace(/ /g, '\u00a0')).join('\u00a0· ');
 
-export interface ElementData { now: Date; shabbat?: [string, string][]; shabbatTitle?: string; prayers: [string, string][]; lessons: [string, string][]; title?: string; date?: string; occasion?: string; zmanim?: [string,string][]; zmanKeys?: string[]; hiddenZmanKeys?: string[]; parasha?:string; dafYomi?:string; amudYomi?:string; seasonal?:string; footer?: string; logos?: {url:string;name:string}[]; announcements?: string }
+export interface ElementData { now: Date; shabbat?: [string, string][]; shabbatTitle?: string; prayers: [string, string][]; lessons: [string, string][]; title?: string; date?: string; occasion?: string; zmanim?: [string,string][]; zmanKeys?: string[]; hiddenZmanKeys?: string[]; parasha?:string; dafYomi?:string; amudYomi?:string; seasonal?:string; footer?: string; logos?: {url:string;name:string}[]; announcements?: string;
+  /** The pictures uploaded to the occasions on now (their own, not the built-in styles): a gallery page's (occasionPictures). */
+  occasionPictures?: string[] }
 /**
  * This Shabbat - today's on Shabbat, else the coming one: its start (Friday's
  * candle lighting), its end, the last time for the Shema, the parasha and the
@@ -57,7 +59,9 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
   const notices=flat(slides).flatMap(s=>s.kind==='announcements'?s.items:[]);
   // The date and the day's name turn at midnight; the parasha when Shabbat is out (hebrewDay.ts).
   const day=context?hebrewDayAt(now,context.zmanim,context.endMinutes??config?.shabbat.endMinutesAfterSunset):null;
-  return { now, prayers, lessons,
+  // The occasions' own pictures - uploaded, so https; "art:"/"style:" are the card's built-in drawings.
+  const occasionPictures = [...new Set(flat(slides).flatMap((x) => (x.kind === 'occasion' ? [x.page.main, ...x.page.with].flatMap((a) => a.occasion.pictures) : [])).filter((p) => p.startsWith('https://')))];
+  return { now, prayers, lessons, occasionPictures,
     ...(context ? { title:config?.texts['header.title']??context.name,
       date:`${day!.hebrew} · ${day!.weekday}`,
       // The day's special days in a line - Rosh Chodesh with its month and, on two days, which: "ראש חודש חשון · היום הראשון".

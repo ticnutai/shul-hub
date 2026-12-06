@@ -29,7 +29,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const look = textLook(e);
   const style: CSSProperties = { width: '100%', height: '100%', fontSize: `${e.fontSize}cqh`, ...look };
   if (!data) {
-    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה'};
+    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד'};
     return <div style={{ ...style, display: 'grid', placeItems: 'center' }}>{e.binding ? labels[e.binding] : e.text}</div>;
   }
   if(e.binding==='prayers' && countdown?.stage==='panel') return <DeadlineCard alert={countdown}/>;
@@ -56,6 +56,12 @@ export function BoundElement({ element }: { element: BoardElement }) {
   if(e.binding==='date') return <FitLine binding={e.binding} text={data.date ?? ''} e={e} floor={0.35} />;
   if(e.binding==='title'||e.binding==='occasion'||e.binding==='parasha'||e.binding==='dafYomi'||e.binding==='amudYomi'||e.binding==='seasonal') return wraps(e) ? <FitWrap binding={e.binding} text={data[e.binding] ?? ''} e={e} lineHeight={1.2} /> : <FitLine binding={e.binding} text={data[e.binding] ?? ''} e={e} />;
   if((e.binding==='footer'||e.binding==='announcements') && e.scroll) return <Scrolling mode={e.scroll}><div data-content-binding={e.binding} dir="rtl" style={{ display: 'grid', alignItems: 'center', justifyItems: justify(e), whiteSpace: 'pre-wrap', lineHeight: 1.4, fontSize: `${e.fontSize}cqh`, ...look }}>{data[e.binding]}</div></Scrolling>;
+  if (e.binding === 'occasionPictures') {
+    const pics = data.occasionPictures ?? [];
+    if (!pics.length) return <div data-content-binding="occasionPictures" style={{ ...style, display: 'grid', placeItems: 'center', fontSize: '2.2cqh' }}>מעלים תמונות למועד בעורך, בלשונית "מועדים"</div>;
+    const src = pics[turnOf(pics.length, e.alternateSeconds ?? 20, data.now)];
+    return <PictureTurn key={src} src={src} />;
+  }
   if(e.binding==='announcements' && !wraps(e)) return <Notices text={data.announcements ?? ''} e={e} />;
   // The day's line, too long on a day with much to say (Rosh Chodesh in Chanukah): its parts in turns.
   if(e.binding==='footer' && !wraps(e) && !e.scroll) return <Notices binding="footer" split={/ {3}· {3}/} text={data.footer ?? ''} e={e} />;
@@ -159,6 +165,21 @@ function Notices({ text, e, binding = 'announcements', split = /\n\n/ }: { text:
     );
   }
   return <FitBlock key={shown} binding={binding} text={shown} e={e} onSpill={() => (turn < 0 && notices.length > 1 ? setPaged(text) : setMoving(shown))} />;
+}
+
+/**
+ * One of the occasion's pictures in its frame, in turn (occasionPictures):
+ * whole - a photo taken upright is not cut to fill a wide frame - over a
+ * softened copy of itself, so the frame is never left with bare sides. Each
+ * comes in with a short fade.
+ */
+function PictureTurn({ src }: { src: string }) {
+  return (
+    <div data-content-binding="occasionPictures" className="tv-picture-turn" style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#000' }}>
+      <img src={src} alt="" aria-hidden style={{ position: 'absolute', inset: '-6%', width: '112%', height: '112%', objectFit: 'cover', filter: 'blur(2.5cqh) brightness(0.55)' }} />
+      <img src={src} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+    </div>
+  );
 }
 
 /**

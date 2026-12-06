@@ -19,7 +19,8 @@ describe('the painted rooms, their panels containers ready made', () => {
       expect(els.filter(isBackdrop)).toHaveLength(1);
       const tree = containerTree(els, board.containers);
       const records = board.containers.map(c => c.id);
-      expect(records.length).toBeGreaterThanOrEqual(3);
+      // A page of pictures (חנוכה — תמונות) has its one frame; a board of times, three or more.
+      expect(records.length).toBeGreaterThanOrEqual(kit.values.elements!.some((e) => e.binding === 'occasionPictures') ? 1 : 3);
       for (const id of records) {
         const node = tree.containers.find(c => c.id === id)!;
         const own = node.parts.map(p => els.find(e => e.id === p)!);
