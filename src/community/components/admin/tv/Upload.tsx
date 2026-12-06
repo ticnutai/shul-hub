@@ -40,17 +40,17 @@ export function useFileTask(failure = "הפעולה נכשלה") {
 }
 
 /** Pictures into the shul's storage; `use` gets their addresses (never called with none). */
-export function useUpload() {
+export function useUpload({ films = false } = {}) {
   const { busy, run } = useFileTask("ההעלאה נכשלה");
   const upload = useCallback(
     (files: FileList | File[] | null, use: (urls: string[]) => void) =>
       run(async () => {
         const list = files ? Array.from(files) : [];
         if (!list.length) return;
-        const urls = await uploadImages(list);
+        const urls = await uploadImages(list, { films });
         if (urls.length) use(urls);
       }),
-    [run],
+    [run, films],
   );
   return { uploading: busy, upload };
 }

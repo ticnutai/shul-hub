@@ -10,6 +10,7 @@ import { DEFAULT_NEXT_MARK, fadesPast, pastOpacity, inkOn, markAlpha, markColour
 import { jerusalemMinutes } from './useBoardData';
 import { listPage, useListPaging } from './listPaging';
 import { pictureGroups, type PictureSize } from './pictureGroups';
+import { isVideo } from './media';
 
 import type { ElementData } from './elementContent';
 export type { ElementData } from './elementContent';
@@ -174,6 +175,13 @@ function Notices({ text, e, binding = 'announcements', split = /\n\n/ }: { text:
  * comes in with a short fade.
  */
 function PictureTurn({ group }: { group: PictureSize[] }) {
+  // A short film: the whole of it, silent, round and round, on black (media.ts).
+  if (group[0].video)
+    return (
+      <div data-content-binding="occasionPictures" data-picture-video className="tv-picture-turn" style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#000' }}>
+        <video src={group[0].src} autoPlay muted loop playsInline preload="auto" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+      </div>
+    );
   const back = <img src={group[0].src} alt="" aria-hidden style={{ position: 'absolute', inset: '-6%', width: '112%', height: '112%', objectFit: 'cover', filter: 'blur(2.5cqh) brightness(0.55)' }} />;
   if (group.length === 1)
     return (
@@ -205,6 +213,11 @@ function usePictureRatios(pics: string[]): PictureSize[] {
     let live = true;
     for (const src of pics) {
       if (PICTURE_RATIOS.has(src)) continue;
+      // A film is shown alone, whatever its shape: nothing to measure.
+      if (isVideo(src)) {
+        PICTURE_RATIOS.set(src, 16 / 9);
+        continue;
+      }
       const img = new Image();
       img.onload = () => {
         if (img.naturalWidth && img.naturalHeight) PICTURE_RATIOS.set(src, img.naturalWidth / img.naturalHeight);
@@ -214,7 +227,7 @@ function usePictureRatios(pics: string[]): PictureSize[] {
     }
     return () => { live = false; };
   }, [pics.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
-  return pics.map((src) => ({ src, ratio: PICTURE_RATIOS.get(src) ?? null }));
+  return pics.map((src) => ({ src, ratio: (isVideo(src) ? 16 / 9 : PICTURE_RATIOS.get(src)) ?? null, ...(isVideo(src) ? { video: true } : {}) }));
 }
 
 /**

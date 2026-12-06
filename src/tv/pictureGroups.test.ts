@@ -24,6 +24,13 @@ describe("the occasion's pictures in the frame", () => {
     expect(ids(pictureGroups([up(1), up(2)], FRAME))).toEqual([["up1", "up2"]]);
   });
 
+  it("a short film is always alone in the frame, and breaks a row of uprights", () => {
+    const film: PictureSize = { src: "https://x.test/a.mp4", ratio: 16 / 9, video: true };
+    expect(ids(pictureGroups([up(1), film, up(2)], FRAME))).toEqual([["up1"], ["https://x.test/a.mp4"], ["up2", "up1"]]);
+    // Even a film taken upright.
+    expect(ids(pictureGroups([{ ...film, ratio: 9 / 16 }, up(1), up(2)], FRAME))).toEqual([["https://x.test/a.mp4"], ["up1", "up2"]]);
+  });
+
   it("a picture not yet measured is shown alone", () => {
     expect(ids(pictureGroups([{ src: "x", ratio: null }, up(1)], FRAME))).toEqual([["x"], ["up1"]]);
   });

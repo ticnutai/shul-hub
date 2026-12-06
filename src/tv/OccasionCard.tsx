@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { stillPictures } from "./media";
 import { HDate } from "@hebcal/core";
 import type { Settings } from "@community/lib/data";
 import { jerusalemWeekday, type ResolvedMinyan } from "@community/lib/minyan-time";
@@ -207,7 +208,8 @@ export function OccasionCard({ page, mode, now, settings, endMinutes, zmanimFor,
     );
 
   // The pictures take turns, each as long as the gabbai set.
-  const pictures = show("pictures") ? o.pictures : [];
+  // Its pictures in turns behind the card; a short film is the frame of pictures' alone (media.ts).
+  const pictures = show("pictures") ? stillPictures(o.pictures) : [];
   const seconds = Math.floor(now.getTime() / 1000);
   const active = pictures.length ? Math.floor(seconds / Math.max(5, o.pictureSeconds)) % pictures.length : 0;
   const full = rows.length + prayers.length + itemTimes.length > 4 || show("torah");
@@ -348,7 +350,7 @@ export function OccasionFrame({
   slide: { page: OccasionPage; settings: Settings | null; endMinutes: number; schedules: DaySchedule[] };
 }) {
   const o = slide.page.main.occasion;
-  const turning = o.elements.includes("pictures") && o.pictures.length > 1;
+  const turning = o.elements.includes("pictures") && stillPictures(o.pictures).length > 1;
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (!turning) return;

@@ -29,6 +29,7 @@ import {
   type Occasion,
   type OccasionItem,
 } from "@/tv/occasions";
+import { isVideo } from "@/tv/media";
 import { SHABBAT_ART } from "@/tv/shabbat";
 import { useUpload } from "./Upload";
 import { INPUT_CLASS, MoveButtons, SELECT_CLASS, Stepper, SwitchRow } from "./editorParts";
@@ -289,7 +290,8 @@ function OccasionDialog({
   const setItem = (id: string, p: Partial<OccasionItem>) =>
     onPatch({ items: o.items.map((i) => (i.id === id ? { ...i, ...p } : i)) });
 
-  const { uploading, upload: uploadFiles } = useUpload();
+  // Pictures, and short films for the frame of pictures (media.ts).
+  const { uploading, upload: uploadFiles } = useUpload({ films: true });
   const upload = (files: File[]) =>
     uploadFiles(files, (urls) =>
       onPatch({
@@ -618,7 +620,7 @@ function OccasionDialog({
             </Hint>
             {/* The one gallery of the editor: the upload first, the size of the tiles beside it. */}
             <GalleryGrid testId="occasion-pictures">
-              <UploadTile label="העלאת תמונה" multiple uploading={uploading} onFiles={(files) => void upload(files)} hint="תמונה משלכם - נשמרת בגלריה של המועד" />
+              <UploadTile label="העלאת תמונה או סרטון" multiple accept="image/*,video/mp4,video/webm" uploading={uploading} onFiles={(files) => void upload(files)} hint="תמונה, או סרטון קצר (עד 50 מגה) לעמוד התמונות - נשמרים בגלריה של המועד" />
               {[...new Set([...o.pictures, ...(o.uploads ?? []), ...builtins])].map((p) => {
                 const on = o.pictures.includes(p);
                 const info = pictureInfo(p);
@@ -626,7 +628,7 @@ function OccasionDialog({
                 return (
                   <GalleryTile
                     key={p}
-                    name={on ? info.label : `${info.label} · לא מוצגת`}
+                    name={isVideo(p) ? (on ? "סרטון" : "סרטון · לא מוצג") : on ? info.label : `${info.label} · לא מוצגת`}
                     ariaLabel={info.label}
                     on={on}
                     onPick={() => {
@@ -639,7 +641,9 @@ function OccasionDialog({
                       });
                     }}
                     preview={
-                      info.thumb ? (
+                      isVideo(p) ? (
+                        <video src={p} muted playsInline preload="metadata" className="size-full object-cover" />
+                      ) : info.thumb ? (
                         <img src={info.thumb} alt="" className="size-full object-cover" loading="lazy" />
                       ) : (
                         <span className="flex size-full items-center justify-center">

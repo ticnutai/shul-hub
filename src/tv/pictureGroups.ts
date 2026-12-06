@@ -11,13 +11,15 @@
 export interface PictureSize {
   src: string;
   ratio: number | null;
+  /** A short film (media.ts): always alone in the frame, the whole of it. */
+  video?: boolean;
 }
 
 const MAX_TOGETHER = 4;
 /** A little wider than the frame still fits: each is cut a touch at its top and foot. */
 const SLACK = 1.15;
 
-const upright = (p: PictureSize, frame: number) => p.ratio !== null && Math.round(frame / p.ratio) >= 2;
+const upright = (p: PictureSize, frame: number) => !p.video && p.ratio !== null && Math.round(frame / p.ratio) >= 2;
 
 export function pictureGroups(pics: PictureSize[], frame: number): PictureSize[][] {
   const groups: PictureSize[][] = [];

@@ -5,6 +5,7 @@ import { supabase as typedClient } from "@community/integrations/supabase/client
 import { normalizeTvConfig, type TvConfig } from "@/tv/config";
 import type { OutageReason } from "@/tv/device";
 import { prepareTvImage } from "./tvImage";
+import { MAX_VIDEO_BYTES, VIDEO_TYPES } from "@/tv/media";
 import { communityId } from "@/community/lib/community";
 
 /**
@@ -373,6 +374,18 @@ interface UploadedTvImage {
  * Uploads an image for the board (slideshow / background) to the public media
  * bucket, first resampled for the TV (see tvImage.ts).
  */
+/** A short film for an occasion's frame of pictures (media.ts): as it is, into its own storage. */
+export async function uploadTvVideo(file: File): Promise<string> {
+  const type = (VIDEO_TYPES as readonly string[]).includes(file.type) ? file.type : /\.webm$/i.test(file.name) ? "video/webm" : /\.(mp4|m4v)$/i.test(file.name) ? "video/mp4" : "";
+  if (!type) throw new Error(`"${file.name}": אפשר להעלות סרטון מסוג mp4 או webm (הסרטונים הרגילים של הטלפון).`);
+  if (file.size > MAX_VIDEO_BYTES)
+    throw new Error(`"${file.name}" גדול מדי (${Math.round(file.size / 1024 / 1024)} מגה). אפשר עד ${MAX_VIDEO_BYTES / 1024 / 1024} מגה - סרטון קצר, של חצי דקה עד דקה.`);
+  const path = `tv/${crypto.randomUUID()}.${type === "video/webm" ? "webm" : "mp4"}`;
+  const { error } = await tvDb.storage.from("community-video").upload(path, file, { cacheControl: "31536000", upsert: false, contentType: type });
+  if (error) throw new Error(error.message || "העלאת הסרטון נכשלה");
+  return tvDb.storage.from("community-video").getPublicUrl(path).data.publicUrl;
+}
+
 export async function uploadTvImage(file: File): Promise<UploadedTvImage> {
   const image = await prepareTvImage(file);
   const path = `tv/${crypto.randomUUID()}.${image.extension}`;

@@ -118,12 +118,15 @@ export function UploadTile({
   multiple = false,
   onFiles,
   hint,
+  accept = "image/*",
 }: {
   label: string;
   uploading: boolean;
   multiple?: boolean;
   onFiles: (files: File[]) => void;
   hint?: string;
+  /** What the chooser offers: pictures, or (an occasion's gallery) pictures and short films. */
+  accept?: string;
 }) {
   return (
     <label
@@ -136,7 +139,7 @@ export function UploadTile({
       <span className="block truncate px-1 py-1 text-[11px] font-medium">{uploading ? "מעלה…" : label}</span>
       <input
         type="file"
-        accept="image/*"
+        accept={accept}
         multiple={multiple}
         className="sr-only"
         disabled={uploading}
