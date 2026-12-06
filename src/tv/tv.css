@@ -1194,12 +1194,23 @@
 /* A board of parts has no footer: the strip stands on its own at the foot of the board. */
 .tv-alert-chip.is-floating {
   position: absolute;
-  bottom: calc(var(--u) * 2);
+  bottom: calc(var(--u) * 0.8);
   left: 50%;
   transform: translateX(-50%);
   z-index: 60;
-  font-size: calc(var(--fs) * 2.2);
-  box-shadow: var(--tv-shadow);
+  font-size: calc(var(--fs) * 2.4);
+  font-weight: 800;
+  padding: calc(var(--u) * 0.7) calc(var(--u) * 2.4);
+  /* Solid, in the board's own ink: over a painted room the see-through strip all but vanished (6.12.2026). */
+  background: var(--al-bg, color-mix(in srgb, var(--tv-text) 94%, black));
+  color: var(--al-text, #fff8ea);
+  border-width: calc(var(--u) * 0.2);
+  box-shadow: 0 calc(var(--u) * 0.4) calc(var(--u) * 1.6) rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+}
+
+.tv-alert-chip.is-floating b {
+  color: var(--al-accent, #f3d27a);
 }
 
 .tv-status {

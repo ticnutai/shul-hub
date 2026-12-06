@@ -165,7 +165,12 @@ export function AlertsSettings({ config, countdown, edit, simulation, screens = 
           {(target === "all" || own) && (staged ? (
             <div className="space-y-2" data-testid="alert-stages">
               <Minutes label="1. סימון הזמן ברשימה" value={mins.stages.highlight} onChange={(v) => setStage("highlight", v)} hint="דקות לפני: הזמן מודגש בזמני היום" />
-              <Minutes label="2. ספירה במקום התפילות" value={mins.stages.panel} onChange={(v) => setStage("panel", v)} hint="דקות לפני: ספירה לאחור במקום רשימת התפילות" />
+              <Minutes label={a.panelPlace === "strip" ? "2. ספירה בפס צר" : "2. ספירה במקום התפילות"} value={mins.stages.panel} onChange={(v) => setStage("panel", v)}
+                hint={a.panelPlace === "strip" ? "דקות לפני: ספירה לאחור בפס צר בתחתית הלוח, והתפילות נשארות" : "דקות לפני: ספירה לאחור במקום רשימת התפילות"} />
+              {target === "all" && (
+                <Choice label="איפה הספירה של שלב 2" value={a.panelPlace} onChange={(p) => setAlerts("panelPlace", { panelPlace: p })}
+                  options={[["prayers", "במקום רשימת התפילות"], ["strip", "בפס צר בתחתית - התפילות נשארות"]]} />
+              )}
               <Minutes label="3. ספירה על כל הלוח" value={mins.stages.board} onChange={(v) => setStage("board", v)} hint="דקות לפני: כרטיס גדול על הלוח, עד שהזמן מגיע" />
               <Hint>0 מדלג על השלב. השלבים תמיד בסדר: הסימון קודם, אחר כך הספירה במקום התפילות, ובסוף הספירה על כל הלוח.</Hint>
             </div>

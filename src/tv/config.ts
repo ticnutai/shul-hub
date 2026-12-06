@@ -749,6 +749,12 @@ export interface TvConfig {
      */
     stages: { highlight: number; panel: number; board: number };
     /**
+     * Where the second step's countdown stands: in the prayers' place (as it
+     * always did), or a narrow strip at the foot of the board - the prayers
+     * stay where they are (Afi Capital, 6.12.2026).
+     */
+    panelPlace: 'prayers' | 'strip';
+    /**
      * Times with minutes of their own - סוף זמן קריאת שמע from 30, the sunset
      * from 15: their steps and their card's minutes. A time not here takes the
      * ones above.
@@ -896,6 +902,7 @@ export const DEFAULT_TV_CONFIG: TvConfig = {
     leadMinutes: [30, 15, 5],
     popupSeconds: 40,
     stages: { highlight: 30, panel: 20, board: 10 },
+    panelPlace: 'prayers',
     own: {},
     look: DEFAULT_ALERT_LOOK,
   },
@@ -1540,6 +1547,7 @@ function normalizeStored(stored: unknown): TvConfig {
       leadMinutes: leads,
       popupSeconds: num(alerts.popupSeconds, d.alerts.popupSeconds, 10, 300),
       stages: normalizeAlertStages(alerts.stages),
+      panelPlace: alerts.panelPlace === 'strip' ? 'strip' : 'prayers',
       own: normalizeOwnMinutes(alerts.own),
       look: normalizeAlertLook(alerts.look),
     },

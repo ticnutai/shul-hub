@@ -49,7 +49,7 @@ export function alertTimeline(alerts: TvConfig["alerts"], event: AlertEvent): { 
     alerts.mode === "staged"
       ? [
           { minutes: own.stages.highlight, label: "הזמן מסומן ברשימה" },
-          { minutes: own.stages.panel, label: "ספירה במקום התפילות" },
+          { minutes: own.stages.panel, label: alerts.panelPlace === "strip" ? "ספירה בפס צר בתחתית" : "ספירה במקום התפילות" },
           { minutes: own.stages.board, label: "ספירה על כל הלוח" },
         ]
       : own.leadMinutes.map((minutes, i) => ({ minutes, label: i === 0 ? "פס קטן וכרטיס קופץ" : "כרטיס קופץ" }));
@@ -68,6 +68,7 @@ export function whatShows(alerts: TvConfig["alerts"], event: AlertEvent, at: Dat
   if (!shown) return "עוד אין תזכורת על הלוח";
   if (shown.stage === "highlight") return "הזמן מסומן ברשימה";
   if (shown.stage === "panel") return "ספירה במקום התפילות";
+  if (shown.stage === "strip") return "ספירה בפס צר בתחתית";
   if (shown.stage === "board") return "ספירה על כל הלוח";
   return shown.popup ? "כרטיס קופץ" : "פס קטן בתחתית הלוח";
 }

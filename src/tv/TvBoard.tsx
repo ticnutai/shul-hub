@@ -395,7 +395,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
             </div>
           )}
 
-          {alert && !alert.stage && !alert.popup && !bannerShown && (
+          {alert && (!alert.stage || alert.stage === "strip") && !alert.popup && !bannerShown && (
             <div className="tv-alert-chip">
               {alertIcon && <span className="tv-alert-chip-icon">{alertIcon}</span>}
               {alert.label} בעוד <b>{formatCountdown(alert.secondsLeft)}</b>
@@ -406,7 +406,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
         </footer>
 
         {/* A board of parts has no footer for the small strip: it stands at the foot of the board. */}
-        {composition && alert && !alert.stage && !alert.popup && !bannerShown && (
+        {composition && alert && (!alert.stage || alert.stage === "strip") && !alert.popup && !bannerShown && (
           <div className="tv-alert-chip is-floating" data-testid="floating-deadline">
             {alertIcon && <span className="tv-alert-chip-icon">{alertIcon}</span>}
             {alert.label} בעוד <b>{formatCountdown(alert.secondsLeft)}</b>
@@ -455,7 +455,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
               zmanimFor={zmanimOn}
               aside={
                 alert &&
-                !alert.stage && !alert.popup && (
+                (!alert.stage || alert.stage === "strip") && !alert.popup && (
                   <span className="tv-event-banner-time tv-event-banner-countdown" data-testid="banner-countdown">
                     {alertIcon} {alert.label} בעוד <b>{formatCountdown(alert.secondsLeft)}</b>
                   </span>

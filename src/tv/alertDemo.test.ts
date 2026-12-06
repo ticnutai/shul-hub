@@ -22,6 +22,19 @@ const SHMA = new Date("2026-10-14T06:33:00Z");
 const staged = (): TvConfig["alerts"] => ({ ...DEFAULT_TV_CONFIG.alerts, mode: "staged", stages: { highlight: 30, panel: 20, board: 10 } });
 const before = (minutes: number, seconds = 0) => new Date(SHMA.getTime() - minutes * 60_000 + seconds * 1000);
 
+describe("the second step in a narrow strip (alerts.panelPlace)", () => {
+  it("counts down at the foot, the prayers left in their place; the first and last steps as they were", () => {
+    const strip = { ...staged(), panelPlace: "strip" as const };
+    expect(whatShows(strip, "sof_zman_shma", SHMA, before(25))).toBe("הזמן מסומן ברשימה");
+    expect(whatShows(strip, "sof_zman_shma", SHMA, before(15))).toBe("ספירה בפס צר בתחתית");
+    expect(whatShows(strip, "sof_zman_shma", SHMA, before(5))).toBe("ספירה על כל הלוח");
+    expect(alertTimeline(strip, "sof_zman_shma").marks.map((m) => m.label)).toContain("ספירה בפס צר בתחתית");
+    // Saved and read back; anything else is the prayers' place, as before.
+    expect(normalizeTvConfig({ alerts: strip }).alerts.panelPlace).toBe("strip");
+    expect(normalizeTvConfig({ alerts: { ...strip, panelPlace: "x" } }).alerts.panelPlace).toBe("prayers");
+  });
+});
+
 describe("the reminder's simulation", () => {
   it("takes today's times - on Friday and Saturday the coming Sunday's, out of Shabbat - without candle lighting", () => {
     const wednesday = new Date("2026-10-14T05:00:00Z");

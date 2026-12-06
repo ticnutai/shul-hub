@@ -21,7 +21,8 @@ export interface ZmanAlert {
   popup: boolean;
   /** The lead that triggered the current popup, in minutes. */
   lead: number | null;
-  stage?: 'highlight' | 'panel' | 'board';
+  /** 'strip': the second step, set to a narrow strip at the foot rather than the prayers' place (alerts.panelPlace). */
+  stage?: 'highlight' | 'panel' | 'board' | 'strip';
 }
 
 /** A time's own minutes, or the ones for every time. */
@@ -42,7 +43,8 @@ export function stagedZmanAlerts(now: Date, zmanim: Zmanim, alerts: TvConfig['al
     if (remaining <= 0 || remaining > first * 60_000) return [];
     const stage = board && remaining <= board * 60_000 ? 'board' : panel && remaining <= panel * 60_000 ? 'panel' : highlight && remaining <= highlight * 60_000 ? 'highlight' : null;
     if (!stage) return [];
-    return [{event, label:ALERT_EVENT_LABELS[event].replace(' (בערב שבת)',''), at, secondsLeft:Math.ceil(remaining/1000), popup:stage==='board', lead:null, stage} as ZmanAlert];
+    const shown = stage === 'panel' && alerts.panelPlace === 'strip' ? 'strip' : stage;
+    return [{event, label:ALERT_EVENT_LABELS[event].replace(' (בערב שבת)',''), at, secondsLeft:Math.ceil(remaining/1000), popup:stage==='board', lead:null, stage: shown} as ZmanAlert];
   }).sort((a,b)=>a.at.getTime()-b.at.getTime());
 }
 
