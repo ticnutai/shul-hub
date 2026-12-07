@@ -95,6 +95,7 @@ export function SlideView({
       return <ShiurimSlide slide={slide} now={now} />;
     case "slideshow":
       return <SlideshowSlide slide={slide} paused={paused} />;
+    case "gallery":
     case "occasion":
       // Drawn over the whole board by TvBoard, like a picture; the stage beneath stays empty.
       return <section className="tv-slide" aria-hidden />;

@@ -33,6 +33,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { FloatingBar } from "./FloatingBar";
 import { EDITOR_NAV_KEY, EditorMenu, EditorSearch, readEditorNav, type EditorNav, type EditorTab } from "./EditorNav";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PicturesTab } from "./PicturesTab";
 
 import {
   ALERT_EVENT_LABELS,
@@ -586,7 +587,7 @@ function TvDesignPanelContent({ studio = false }: { studio?: boolean } = {}) {
     // The old "מועדים ואירועים" tab's links land on the occasions.
     if (search.get("tvTab") === "events") return "occasions";
     const panel = search.get("panel");
-    return panel && ["design", "layout", "content", "occasions", "tools"].includes(panel) ? panel : "design";
+    return panel && ["design", "layout", "content", "pictures", "occasions", "tools"].includes(panel) ? panel : "design";
   });
   /** The list of a board's parts, in the design tab. */
   const openPartsList = () => {
@@ -638,7 +639,7 @@ function TvDesignPanelContent({ studio = false }: { studio?: boolean } = {}) {
   useEffect(() => {
     if (!previewScreen) return;
     // An occasion's screen is its card, or its own screen (occasion:<id>:screen).
-    const target = previewScreen.startsWith("occasion:") ? previewScreen : `screen:${previewScreen}`;
+    const target = previewScreen.startsWith("occasion:") || previewScreen.startsWith("gallery:") ? previewScreen : `screen:${previewScreen}`;
     const i = board.slides.findIndex((s) => s.id === target || s.id.startsWith(`${target}:`));
     if (i >= 0) setPreviewIndex(i);
   }, [previewScreen, board.slides]);
@@ -1314,10 +1315,11 @@ function TvDesignPanelContent({ studio = false }: { studio?: boolean } = {}) {
     <Tabs value={tab} onValueChange={setTab} className="w-full">
       {/* One way between the tabs at a time: the row of them, or the search (the menu stands beside). */}
       {nav === "search" && <EditorSearch tab={tab} setTab={(t: EditorTab) => setTab(t)} partsBoard={view.screenLayout === "composition"} />}
-      <TabsList className={nav === "tabs" || nav === "folded" ? "grid w-full grid-cols-5" : "hidden"}>
+      <TabsList className={nav === "tabs" || nav === "folded" ? "grid w-full grid-cols-6" : "hidden"}>
         <TabsTrigger value="design">עיצוב</TabsTrigger>
         <TabsTrigger value="layout">פריסה</TabsTrigger>
         <TabsTrigger value="content">תוכן</TabsTrigger>
+        <TabsTrigger value="pictures">תמונות</TabsTrigger>
         <TabsTrigger value="occasions">מועדים</TabsTrigger>
         <TabsTrigger value="tools">כלים</TabsTrigger>
       </TabsList>
@@ -1363,6 +1365,9 @@ function TvDesignPanelContent({ studio = false }: { studio?: boolean } = {}) {
         className="mt-3 grid grid-cols-1 items-start gap-4 [&>*]:min-w-0 min-[1700px]:grid-cols-2"
       >
         <ContentTab scoped={scoped} edit={edit} board={draft} editBoard={editBoard} simulation={simulation} simulationScreens={simulationScreens} sendSimulation={sendSimulation} />
+      </TabsContent>
+      <TabsContent value="pictures" className="mt-3 grid grid-cols-1 items-start gap-4 [&>*]:min-w-0">
+        <PicturesTab board={draft} editBoard={editBoard} onPreview={(screen) => { setPreviewScreen(screen); showPreview(); }} />
       </TabsContent>
       <TabsContent
         value="tools"

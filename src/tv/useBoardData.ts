@@ -29,6 +29,7 @@ import { checkClock } from "./clock";
 import { CARD_BLOCK, occasionPagesNow, pageDisplay, SHABBAT_ID, type OccasionPage } from "./occasions";
 import type { DaySchedule } from "./OccasionCard";
 import { shiurOn } from "@community/lib/shiurDays";
+import { galleryHoldSeconds, type Gallery } from "./galleries";
 
 /**
  * Data for the board, plus the rules that turn it into slides. Shared by the
@@ -117,6 +118,8 @@ export type BoardSlide =
   | (SlideBase & { kind: "announcements"; items: Announcement[]; page: number; pages: number })
   | (SlideBase & { kind: "shiurim"; items: Shiur[] })
   | (SlideBase & { kind: "slideshow"; images: TvConfig["slideshow"]["images"]; secondsPerImage: number })
+  /** A screen of pictures (galleries.ts), drawn over the whole board by TvBoard (GalleryStage). */
+  | (SlideBase & { kind: "gallery"; gallery: Gallery })
   /**
    * An occasion's card (occasions.ts), drawn over the whole board by TvBoard.
    * Everything it draws is worked out here, so the view needs no data of its own.
@@ -358,7 +361,14 @@ export function buildSlides(data: BoardData, config: TvConfig, now: Date, zmanim
 
   const built = slides.length ? slides : [{ id: "learning", kind: "learning", seconds: 30, layout: "cards" } as BoardSlide];
   const board = config.screens?.length && !ofParts ? compose(built, config) : built;
-  return withOccasions(board, built, config, data, now);
+  const withDays = withOccasions(board, built, config, data, now);
+  // The screens of pictures take their turns after the rest - an occasion holding the board
+  // included, unless it is Shabbat or a festival and the screen is for weekdays (galleries.ts).
+  const holy = holyOccasionOn(withDays);
+  const galleries = config.galleries
+    .filter((g) => g.enabled && g.pictures.length && (g.days === "all" || !holy))
+    .map((g): BoardSlide => ({ id: `gallery:${g.id}`, kind: "gallery", seconds: galleryHoldSeconds(g), layout: g.layout, gallery: g }));
+  return galleries.length ? [...withDays, ...galleries] : withDays;
 }
 
 /**

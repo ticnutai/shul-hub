@@ -4727,3 +4727,144 @@
 .tv-signature-strip.is-light .tv-signature-topic { color: #7a4f0e; }
 .tv-signature-strip.is-light .tv-rabbi-card-words .tv-signature-name { color: #2b1a0c; }
 .tv-signature-strip.is-light .tv-signature-phone { color: #3a2a18; }
+/* ------------------------------------------------ screens of pictures - */
+/* A screen of pictures over the whole board (GalleryStage, galleries.ts). */
+.tv-gallery {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 4cqh 4cqw;
+  gap: 2cqh;
+  background: radial-gradient(ellipse at 50% 35%, #2a2a33 0%, #0c0c11 75%);
+}
+.tv-gallery.is-ground-light { background: radial-gradient(ellipse at 50% 35%, #fffaf0 0%, #e9dfcc 80%); }
+.tv-gallery.is-ground-velvet { background: radial-gradient(ellipse at 50% 30%, #6e1020 0%, #3a0610 60%, #1e0207 100%); }
+.tv-gallery.is-ground-blur { background: #0c0c11; }
+.tv-gallery-ground {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  object-fit: cover;
+  filter: blur(3cqh) brightness(0.45) saturate(1.15);
+}
+.tv-gallery-title {
+  position: relative;
+  margin: 0;
+  text-align: center;
+  font-size: 5.2cqh;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #f3d27a;
+  text-shadow: 0 0.3cqh 1cqh rgba(0, 0, 0, 0.6);
+}
+.tv-gallery.is-ground-light .tv-gallery-title { color: #6b4a12; text-shadow: none; }
+
+.tv-gallery-grid {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 2.4cqh;
+  animation: tv-gallery-in 0.9s ease-out both;
+}
+.tv-gallery-grid.is-one { grid-template: 1fr / 1fr; padding: 0 8cqw; }
+.tv-gallery-grid.is-two { grid-template: 1fr / 1fr 1fr; padding: 3cqh 0; }
+.tv-gallery-grid.is-three { grid-template: 1fr 1fr / 1.6fr 1fr; }
+.tv-gallery-grid.is-three > :first-child { grid-row: 1 / 3; }
+.tv-gallery-grid.is-four { grid-template: 1fr 1fr / 1fr 1fr; padding: 0 6cqw; }
+.tv-gallery-grid.is-six { grid-template: 1fr 1fr / 1fr 1fr 1fr; }
+.tv-gallery-grid.is-mosaic { grid-template: 1fr 1fr / 2fr 1fr 1fr; }
+.tv-gallery-grid.is-mosaic > :first-child { grid-row: 1 / 3; }
+.tv-gallery-grid.is-scatter { display: block; }
+@keyframes tv-gallery-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.tv-gallery-cell {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tv-gallery-pic {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.tv-gallery-img,
+.tv-gallery-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tv-gallery-fill {
+  object-fit: cover;
+  filter: blur(2cqh) brightness(0.6);
+  transform: scale(1.15);
+}
+.tv-gallery-img.is-moving { animation: tv-gallery-zoom linear both; }
+@keyframes tv-gallery-zoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.07); }
+}
+.tv-gallery-caption {
+  padding-top: 0.8cqh;
+  text-align: center;
+  font-size: 2.6cqh;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+  text-shadow: 0 0.2cqh 0.6cqh rgba(0, 0, 0, 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-gallery.is-ground-light .tv-gallery-caption { color: #2b1d08; text-shadow: none; }
+
+/* The frames (galleries.ts PICTURE_FRAMES). */
+.tv-gallery-cell.is-frame-thin .tv-gallery-pic { border: 0.5cqh solid #fff; box-shadow: 0 1cqh 3cqh rgba(0, 0, 0, 0.5); }
+.tv-gallery-cell.is-frame-gold .tv-gallery-pic {
+  border: 1.4cqh solid transparent;
+  border-image: linear-gradient(135deg, #8a6418, #f6dc8a 25%, #b8892c 50%, #fbe7a6 75%, #7d5a12) 1;
+  box-shadow: 0 1.2cqh 3.5cqh rgba(0, 0, 0, 0.6), inset 0 0 1.2cqh rgba(0, 0, 0, 0.6);
+}
+.tv-gallery-cell.is-frame-wood .tv-gallery-pic {
+  border: 1.8cqh solid transparent;
+  border-image: linear-gradient(135deg, #3b210d, #8b5a2b 30%, #5a3416 55%, #a06a37 80%, #3b210d) 1;
+  box-shadow: 0 1.2cqh 3.5cqh rgba(0, 0, 0, 0.6), inset 0 0 1.4cqh rgba(0, 0, 0, 0.7);
+}
+.tv-gallery-cell.is-frame-polaroid {
+  background: #fbfaf6;
+  padding: 1.4cqh 1.4cqh 0;
+  box-shadow: 0 1.4cqh 3.5cqh rgba(0, 0, 0, 0.55);
+}
+.tv-gallery-cell.is-frame-polaroid .tv-gallery-caption {
+  color: #2b2b2b;
+  text-shadow: none;
+  padding: 1cqh 0 1.4cqh;
+  font-family: "David Libre", serif;
+}
+.tv-gallery-cell.is-frame-polaroid:not(:has(.tv-gallery-caption)) { padding-bottom: 5cqh; }
+.tv-gallery-cell.is-frame-rounded .tv-gallery-pic { border-radius: 3cqh; box-shadow: 0 1.2cqh 3.5cqh rgba(0, 0, 0, 0.55); }
+.tv-gallery-cell.is-frame-oval .tv-gallery-pic {
+  border-radius: 50%;
+  border: 1cqh solid #d8b25a;
+  box-shadow: 0 0 0 0.4cqh #7d5a12, 0 1.2cqh 3.5cqh rgba(0, 0, 0, 0.55);
+}
+.tv-gallery-cell.is-frame-arch .tv-gallery-pic {
+  border-radius: 50% 50% 1.2cqh 1.2cqh / 30% 30% 1.2cqh 1.2cqh;
+  border: 1cqh solid #d8b25a;
+  box-shadow: 0 0 0 0.4cqh #7d5a12, 0 1.2cqh 3.5cqh rgba(0, 0, 0, 0.55);
+}
+.tv-gallery-cell.is-frame-shadow .tv-gallery-pic { box-shadow: 0 2cqh 5cqh rgba(0, 0, 0, 0.75); }
+/* בס״ד and the logo stand in the top corner: the pictures start under them. */
+.tv-gallery.under-corner { padding-top: 12cqh; }

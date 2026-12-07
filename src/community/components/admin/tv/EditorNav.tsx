@@ -17,7 +17,7 @@ export function readEditorNav(v: unknown): EditorNav {
   return v === "menu" || v === "search" || v === "folded" ? v : "tabs";
 }
 
-export type EditorTab = "design" | "layout" | "content" | "occasions" | "tools";
+export type EditorTab = "design" | "layout" | "content" | "pictures" | "occasions" | "tools";
 type Place = { id: string; label: string; words?: string };
 type Group = { tab: EditorTab; label: string; places: Place[] };
 
@@ -57,6 +57,14 @@ export function editorPlaces(partsBoard: boolean): Group[] {
         { id: "content-slideshow", label: "מצגת תמונות", words: "תמונות שקופיות" },
         { id: "content-ticker", label: "סרגל הודעה רץ", words: "כתובית רצה הודעה" },
         { id: "content-reminders", label: "תזכורות וספירה לאחור", words: "תזכורת לפני הזמנים ספירה" },
+      ],
+    },
+    {
+      tab: "pictures",
+      label: "תמונות",
+      places: [
+        { id: "pictures-screens", label: "מסכי תמונות", words: "תמונות גלריה העלאה הוספה מחיקה קולאז מצגת" },
+        { id: "pictures-look", label: "סידור, מסגרות והתאמה", words: "מסגרת קולאז התאמה רקע" },
       ],
     },
     { tab: "occasions", label: "מועדים", places: [{ id: "occasions", label: "שבת, חגים ומועדים", words: "שבת חג ראש חודש יום מיוחד" }] },

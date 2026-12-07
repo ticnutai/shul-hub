@@ -1,4 +1,5 @@
 import { DEFAULT_SIGNATURE, normalizeSignature, type TvSignature } from './signature';
+import { normalizeGalleries, type Gallery } from './galleries';
 import { normalizeContainers, type PartContainer } from "./containers";
 import { EMPTY_LIBRARY, normalizeLibrary, type Library } from "./library";
 import { ELEMENT_FONTS, safeImage, normalizeElements, normalizeElementLibrary, type SavedElementSet, type BoardElement, type ElementFont } from "./elements";
@@ -627,6 +628,8 @@ export interface TvConfig {
    * gabbai, 7.12.2026). false - each list as it is set (nextMark.ts fadesPast).
    */
   keepPast: boolean;
+  /** Screens of pictures, each a page of its own in the board's turns (galleries.ts). */
+  galleries: Gallery[];
   /** A frame for the whole board (BOARD_FRAMES); null - none. */
   boardFrame: BoardFrame | null;
   /** Where the board's frame stands and how big it is (boardFrame.ts). */
@@ -957,6 +960,7 @@ export const DEFAULT_TV_CONFIG: TvConfig = {
   frameStyle: DEFAULT_FRAME_STYLE,
   signature: DEFAULT_SIGNATURE,
   keepPast: false,
+  galleries: [],
   boardFrame: null,
   boardFrameTune: DEFAULT_BOARD_FRAME_TUNE,
   boardFrameImage: null,
@@ -1662,6 +1666,7 @@ function normalizeStored(stored: unknown): TvConfig {
     myBoardFrames: normalizeMyBoardFrames(raw.myBoardFrames),
     signature: normalizeSignature(raw.signature),
     keepPast: raw.keepPast === true,
+    galleries: normalizeGalleries(raw.galleries),
     titleStyle: TITLE_STYLES.includes(raw.titleStyle as TitleStyle) ? (raw.titleStyle as TitleStyle) : d.titleStyle,
     boardFrameTune: normalizeBoardFrameTune(raw.boardFrameTune),
     frame: normalizeFrame(raw.frame, d.frame),
