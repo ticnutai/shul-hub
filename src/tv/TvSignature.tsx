@@ -54,10 +54,27 @@ export function TvSignature({ signature: s, cardInPage = false }: { signature: S
  * its own, the words in gold and white on the picture, the code to scan beside
  * them. A page that has one carries no floating card (TvBoard).
  */
-export function RabbiCard({ signature: s, height }: { signature?: Signature; height: number }) {
+export function RabbiCard({ signature: s, height, width = 0 }: { signature?: Signature; height: number; width?: number }) {
   if (!s?.enabled || !s.card || !(s.name || s.phone)) return null;
   const dial = dialLink(s.phone);
   const h = (k: number) => `${(height * k).toFixed(2)}cqh`;
+  // A long low place (a strip along the foot): all on one line, the code beside it.
+  if ((width * 16) / (height * 9) > 6) {
+    return (
+      <div className="tv-rabbi-card is-row" data-content-binding="rabbiCard" data-testid="rabbi-card" dir="rtl" style={{ gap: h(0.3) }}>
+        <div className="tv-rabbi-card-words" style={{ flexDirection: 'row', alignItems: 'baseline', gap: h(0.24) }}>
+          {s.topic && <span className="tv-signature-topic" style={{ fontSize: h(0.34) }}>{s.topic}:</span>}
+          {s.name && <span className="tv-signature-name" style={{ fontSize: h(0.46) }}>{s.name}</span>}
+          {s.phone && <span className="tv-signature-phone" dir="ltr" style={{ fontSize: h(0.4) }}>{s.phone}</span>}
+        </div>
+        {dial && (
+          <div className="tv-rabbi-card-qr" data-dial={dial} style={{ width: h(0.86), height: h(0.86), padding: h(0.05) }}>
+            <QRCodeSVG value={dial} level="M" marginSize={0} bgColor="#ffffff" fgColor="#10204a" style={{ width: '100%', height: '100%', display: 'block' }} />
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="tv-rabbi-card" data-content-binding="rabbiCard" data-testid="rabbi-card" dir="rtl" style={{ gap: h(0.32) }}>
       <div className="tv-rabbi-card-words">

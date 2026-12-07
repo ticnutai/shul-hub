@@ -67,7 +67,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
     return <PictureTurns pics={pics} frame={(e.width * 16) / (e.height * 9)} seconds={e.alternateSeconds ?? 20} />;
   }
   if (e.binding === 'chanukiah') return <Chanukiah now={data.now} />;
-  if (e.binding === 'rabbiCard') return <RabbiCard signature={data.signature} height={e.height} />;
+  if (e.binding === 'rabbiCard') return <RabbiCard signature={data.signature} height={e.height} width={e.width} />;
   if(e.binding==='announcements' && !wraps(e)) return <Notices text={data.announcements ?? ''} e={e} />;
   // The day's line, too long on a day with much to say (Rosh Chodesh in Chanukah): its parts in turns.
   if(e.binding==='footer' && !wraps(e) && !e.scroll) return <Notices binding="footer" split={/ {3}· {3}/} text={data.footer ?? ''} e={e} />;
