@@ -4490,20 +4490,56 @@
 @media (prefers-reduced-motion: reduce) { .tv-next-dot { animation: none; } }
 
 /*
- * The menorah's flames (elementData's Chanukiah): a slow, slight flicker,
- * each flame at its own moment - the board stays calm, the candles alive.
+ * The menorah's flames (elementData's Chanukiah), alive as a candle's are
+ * (the gabbai, 7.12.2026: "flickering, not still"): the flame sways and
+ * leans, licks upward and falls back in quick uneven jumps, its white core
+ * flickers, its glow breathes. Every layer on a beat of its own and every
+ * candle out of step, so no two flames move together. Transforms and
+ * opacity only - light for the boxes.
  */
-.tv-flame {
+.tv-flame,
+.tv-flame-lick {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: tv-flame 2.4s ease-in-out infinite alternate;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
 }
-@keyframes tv-flame {
-  0% { transform: scale(1, 1) skewX(0deg); }
-  35% { transform: scale(0.96, 1.05) skewX(-2deg); }
-  70% { transform: scale(1.03, 0.97) skewX(1.5deg); }
-  100% { transform: scale(0.98, 1.03) skewX(-1deg); }
+.tv-flame { animation-name: tv-flame-sway; animation-duration: 2.3s; }
+.tv-flame-lick { animation-name: tv-flame-lick; animation-duration: 0.62s; }
+.tv-flame-core { animation: tv-flame-core 0.43s ease-in-out infinite; }
+.tv-flame-glow { transform-box: fill-box; transform-origin: 50% 60%; animation: tv-flame-glow 1.7s ease-in-out infinite; }
+@keyframes tv-flame-sway {
+  0% { transform: skewX(0deg) rotate(0deg); }
+  14% { transform: skewX(-5deg) rotate(-1.5deg); }
+  27% { transform: skewX(3deg) rotate(1deg); }
+  41% { transform: skewX(-2deg) rotate(0deg); }
+  55% { transform: skewX(6deg) rotate(2deg); }
+  68% { transform: skewX(-4deg) rotate(-1deg); }
+  83% { transform: skewX(2deg) rotate(0.5deg); }
+  100% { transform: skewX(0deg) rotate(0deg); }
+}
+@keyframes tv-flame-lick {
+  0% { transform: scale(1, 1); }
+  18% { transform: scale(0.93, 1.13); }
+  31% { transform: scale(1.04, 0.92); }
+  47% { transform: scale(0.96, 1.08); }
+  63% { transform: scale(1.06, 0.95); }
+  79% { transform: scale(0.94, 1.16); }
+  100% { transform: scale(1, 1); }
+}
+@keyframes tv-flame-core {
+  0%, 100% { opacity: 0.95; }
+  23% { opacity: 0.7; }
+  41% { opacity: 1; }
+  62% { opacity: 0.62; }
+  80% { opacity: 0.9; }
+}
+@keyframes tv-flame-glow {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  30% { opacity: 0.78; transform: scale(0.94); }
+  52% { opacity: 1; transform: scale(1.05); }
+  76% { opacity: 0.84; transform: scale(0.97); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tv-flame { animation: none; }
+  .tv-flame, .tv-flame-lick, .tv-flame-core, .tv-flame-glow { animation: none; }
 }

@@ -183,12 +183,18 @@ const CANDLE = { base: 716, height: 46, width: 15 };
 const SHAMASH = { x: 960, base: 689, height: 56, width: 17 };
 function Flame({ x, base, height, width, delay }: { x: number; base: number; height: number; width: number; delay: number }) {
   const body = (h: number, w: number) => `M${x},${base - h} C${x + w * 0.62},${base - h * 0.5} ${x + w * 0.5},${base} ${x},${base} C${x - w * 0.5},${base} ${x - w * 0.62},${base - h * 0.5} ${x},${base - h} Z`;
+  // A live flame, not a still one (the gabbai, 7.12.2026): it sways, licks upward, its core flickers and
+  // its glow breathes - each on a beat of its own and each candle out of step with the others (tv.css).
+  const beat = (s: number) => `${(s * (1 + ((delay * 7) % 1) * 0.35)).toFixed(2)}s`;
+  const late = `-${delay.toFixed(2)}s`;
   return (
     <g>
-      <ellipse cx={x} cy={base - height * 0.42} rx={height * 0.95} ry={height * 1.05} fill="url(#tv-flame-glow)" />
-      <g className="tv-flame" style={{ animationDelay: `${delay}s` }}>
-        <path d={body(height, width)} fill="url(#tv-flame-body)" />
-        <path d={body(height * 0.5, width * 0.5)} fill="#fffdf2" opacity={0.9} />
+      <ellipse className="tv-flame-glow" style={{ animationDuration: beat(1.7), animationDelay: late }} cx={x} cy={base - height * 0.42} rx={height * 0.95} ry={height * 1.05} fill="url(#tv-flame-glow)" />
+      <g className="tv-flame" style={{ animationDuration: beat(2.3), animationDelay: late }}>
+        <g className="tv-flame-lick" style={{ animationDuration: beat(0.62), animationDelay: late }}>
+          <path d={body(height, width)} fill="url(#tv-flame-body)" />
+          <path className="tv-flame-core" style={{ animationDuration: beat(0.43), animationDelay: late }} d={body(height * 0.5, width * 0.5)} fill="#fffdf2" />
+        </g>
         <ellipse cx={x} cy={base - 2} rx={width * 0.22} ry={3} fill="#5a7bd8" opacity={0.55} />
       </g>
     </g>
