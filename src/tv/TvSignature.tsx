@@ -8,8 +8,10 @@ import { SIGNATURE_LOGOS, dialLink, type TvSignature as Signature } from './sign
  * reads on parchment, on stone and on velvet alike. It stands over the page
  * and under the reminders.
  */
-export function TvSignature({ signature: s }: { signature: Signature }) {
+export function TvSignature({ signature: s, cardInPage = false }: { signature: Signature; cardInPage?: boolean }) {
   if (!s.enabled) return null;
+  // The page has a place of its own for the card (RabbiCard): not one more floating over it.
+  if (cardInPage) s = { ...s, card: false };
   const dial = s.card ? dialLink(s.phone) : null;
   return (
     <div className="tv-signature" data-testid="tv-signature">
@@ -39,6 +41,40 @@ export function TvSignature({ signature: s }: { signature: Signature }) {
               <span className="tv-signature-scan">סרקו לחיוג</span>
             </div>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The rabbi's card set into a page (the "rabbiCard" part), where the kit has a
+ * place for it - the plaque at the foot of "כחול מפורט" (the gabbai,
+ * 7.12.2026: "as much a part of the background as it can be"): no plaque of
+ * its own, the words in gold and white on the picture, the code to scan beside
+ * them. A page that has one carries no floating card (TvBoard).
+ */
+export function RabbiCard({ signature: s, height }: { signature?: Signature; height: number }) {
+  if (!s?.enabled || !s.card || !(s.name || s.phone)) return null;
+  const dial = dialLink(s.phone);
+  const h = (k: number) => `${(height * k).toFixed(2)}cqh`;
+  return (
+    <div className="tv-rabbi-card" data-content-binding="rabbiCard" data-testid="rabbi-card" dir="rtl" style={{ gap: h(0.32) }}>
+      <div className="tv-rabbi-card-words">
+        {s.topic && <span className="tv-signature-topic" style={{ fontSize: h(0.21) }}>{s.topic}</span>}
+        {s.name && <span className="tv-signature-name" style={{ fontSize: h(0.3) }}>{s.name}</span>}
+        {s.phone && (
+          <span className="tv-signature-phone" dir="ltr" style={{ fontSize: h(0.24) }}>
+            <svg viewBox="0 0 24 24" aria-hidden className="tv-signature-phone-icon" style={{ width: h(0.2), height: h(0.2) }}>
+              <path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z" />
+            </svg>
+            {s.phone}
+          </span>
+        )}
+      </div>
+      {dial && (
+        <div className="tv-rabbi-card-qr" data-dial={dial} style={{ width: h(0.82), height: h(0.82) }}>
+          <QRCodeSVG value={dial} level="M" marginSize={0} bgColor="#ffffff" fgColor="#10204a" style={{ width: '100%', height: '100%', display: 'block' }} />
         </div>
       )}
     </div>

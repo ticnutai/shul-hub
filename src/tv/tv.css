@@ -4664,3 +4664,33 @@
   color: #f3c64e;
   white-space: nowrap;
 }
+/*
+ * The rabbi's card set into a page (RabbiCard, the "rabbiCard" part): no
+ * plaque, the words in gold and white straight on the picture, the code to
+ * scan beside them in a thin gold edge - part of the page, not laid over it.
+ */
+.tv-rabbi-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  direction: rtl;
+}
+.tv-rabbi-card-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.12;
+  white-space: nowrap;
+  text-shadow: 0 0 0.25cqh rgba(0, 0, 0, 0.9), 0 0.2cqh 0.5cqh rgba(0, 0, 0, 0.7);
+}
+.tv-rabbi-card-words .tv-signature-name { color: #fff6dc; }
+.tv-rabbi-card-qr {
+  flex-shrink: 0;
+  padding: 0.35cqh;
+  background: #fff;
+  border-radius: 0.45cqh;
+  box-shadow: 0 0 0 0.16cqh #d9b765, 0 0.3cqh 0.8cqh rgba(0, 0, 0, 0.5);
+}

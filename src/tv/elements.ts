@@ -7,7 +7,7 @@ import { ZMAN_DISPLAY_KEYS } from '@/community/lib/zmanim';
 /** Free elements share the board's config, undo history and renderer. Coordinates are percentages. */
 export const ELEMENT_KINDS = ['column', 'ornament', 'frame', 'box', 'text', 'image'] as const;
 export type ElementKind = typeof ELEMENT_KINDS[number];
-export const ELEMENT_BINDINGS = ['clock', 'analog', 'prayers', 'lessons', 'title', 'date', 'occasion', 'zmanim', 'footer', 'logos', 'announcements', 'parasha', 'dafYomi', 'amudYomi', 'seasonal', 'shabbat', 'shabbatTitle', 'occasionPictures', 'chanukiah'] as const;
+export const ELEMENT_BINDINGS = ['clock', 'analog', 'prayers', 'lessons', 'title', 'date', 'occasion', 'zmanim', 'footer', 'logos', 'announcements', 'parasha', 'dafYomi', 'amudYomi', 'seasonal', 'shabbat', 'shabbatTitle', 'occasionPictures', 'chanukiah', 'rabbiCard'] as const;
 export type ElementBinding = typeof ELEMENT_BINDINGS[number];
 export const ELEMENT_NAMES: Record<ElementKind, string> = { column: 'עמוד קלאסי', ornament: 'עיטור', frame: 'מסגרת', box: 'תיבה', text: 'טקסט', image: 'תמונה' };
 export interface BoardElement {
@@ -268,6 +268,7 @@ export const BINDING_LABELS: Record<ElementBinding, string> = {
   shabbat: 'זמני השבת וההפטרה', shabbatTitle: 'שבת קודש ופרשת השבוע',
   clock: 'שעון דיגיטלי', analog: 'שעון מחוגים',
   occasionPictures: 'תמונות המועד', chanukiah: 'נרות החנוכייה לפי היום',
+  rabbiCard: 'כרטיס הרב עם קוד לסריקה',
 };
 
 /**
@@ -804,7 +805,7 @@ function inkFor(e: BoardElement, all: BoardElement[], fresh: Set<string>): { col
 }
 
 /** What only the board's own art can show - its name, its clocks - is not judged among the others: it stands on plaques of its own. */
-const OWN_PLAQUE: ElementBinding[] = ['title', 'clock', 'analog', 'footer', 'logos', 'occasionPictures', 'chanukiah'];
+const OWN_PLAQUE: ElementBinding[] = ['title', 'clock', 'analog', 'footer', 'logos', 'occasionPictures', 'chanukiah', 'rabbiCard'];
 
 /** The live parts and texts already on the board that surely cannot be read where they stand, each with the letters it would read in. */
 export function unreadableParts(all: BoardElement[]): Array<{ e: BoardElement; color: string }> {

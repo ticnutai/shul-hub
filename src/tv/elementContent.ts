@@ -13,7 +13,9 @@ const keepTogether = (line: string) => line.split(' · ').map((s) => s.replace(/
 
 export interface ElementData { now: Date; shabbat?: [string, string][]; shabbatTitle?: string; prayers: [string, string][]; lessons: [string, string][]; title?: string; date?: string; occasion?: string; zmanim?: [string,string][]; zmanKeys?: string[]; hiddenZmanKeys?: string[]; parasha?:string; dafYomi?:string; amudYomi?:string; seasonal?:string; footer?: string; logos?: {url:string;name:string}[]; announcements?: string;
   /** The pictures uploaded to the occasions on now (their own, not the built-in styles): a gallery page's (occasionPictures). */
-  occasionPictures?: string[] }
+  occasionPictures?: string[];
+  /** The synagogue's signature (signature.ts), for the rabbi's card set into a page (rabbiCard). */
+  signature?: TvConfig['signature'] }
 /**
  * This Shabbat - today's on Shabbat, else the coming one: its start (Friday's
  * candle lighting), its end, the last time for the Shema, the parasha and the
@@ -71,6 +73,7 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
       parasha:day!.parasha??undefined,dafYomi:`דף יומי: ${dafYomi(now)?.label??'—'}`,amudYomi:`עמוד יומי: ${amudYomi(now).label}`,seasonal:keepTogether(seasonalPrayers(day!.prayerDate).text),
       footer:[day!.parasha,`דף יומי: ${dafYomi(now)?.label??''}`,`עמוד יומי: ${amudYomi(now).label}`,seasonalPrayers(day!.prayerDate).text].filter(Boolean).join('   ·   '),
       logos:config?.logos.map(l=>({url:l.urlDark||l.url,name:l.name})),
+      signature:config?.signature,
       ...(context.zmanimOn ? (() => { const s = shabbatInfo(now, context.zmanimOn!); return { shabbat: s.rows, shabbatTitle: s.title }; })() : {}),
       announcements:notices.length?notices.map(a=>[a.title,a.body].filter(Boolean).join('\n')).join('\n\n'):'אין הודעות כרגע',
     }:{}),

@@ -13,6 +13,7 @@ import { pictureGroups, type PictureSize } from './pictureGroups';
 import { isVideo } from './media';
 import { useHebrewDay } from './hebrewDay';
 import { chanukahCandles, litCandles } from './chanukiah';
+import { RabbiCard } from './TvSignature';
 
 import type { ElementData } from './elementContent';
 export type { ElementData } from './elementContent';
@@ -33,7 +34,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const look = textLook(e);
   const style: CSSProperties = { width: '100%', height: '100%', fontSize: `${e.fontSize}cqh`, ...look };
   if (!data) {
-    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד',chanukiah:'נרות החנוכייה'};
+    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד',chanukiah:'נרות החנוכייה',rabbiCard:'כרטיס הרב'};
     return <div style={{ ...style, display: 'grid', placeItems: 'center' }}>{e.binding ? labels[e.binding] : e.text}</div>;
   }
   if(e.binding==='prayers' && countdown?.stage==='panel') return <DeadlineCard alert={countdown}/>;
@@ -66,6 +67,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
     return <PictureTurns pics={pics} frame={(e.width * 16) / (e.height * 9)} seconds={e.alternateSeconds ?? 20} />;
   }
   if (e.binding === 'chanukiah') return <Chanukiah now={data.now} />;
+  if (e.binding === 'rabbiCard') return <RabbiCard signature={data.signature} height={e.height} />;
   if(e.binding==='announcements' && !wraps(e)) return <Notices text={data.announcements ?? ''} e={e} />;
   // The day's line, too long on a day with much to say (Rosh Chodesh in Chanukah): its parts in turns.
   if(e.binding==='footer' && !wraps(e) && !e.scroll) return <Notices binding="footer" split={/ {3}· {3}/} text={data.footer ?? ''} e={e} />;
