@@ -1,23 +1,22 @@
 /**
- * The content tab: a slideshow of pictures, the running ticker, and the reminders and countdowns.
+ * The content tab: the signature, what has passed and how the frames turn, the running ticker, and the
+ * reminders and countdowns. Pictures have a tab of their own (PicturesTab); here only the way there.
  * Part of the board editor (TvDesignPanel), which owns the draft and passes in what this tab needs.
  * Everything here reads `scoped` - the board as the screen, page or occasion being worked on has
  * it - which is where the edits go too: what is shown is what is changed.
  */
-import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
-import { confirmAction } from "@/components/ConfirmDialog";
+import { Images } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { TvConfig } from "@/tv/config";
 import { AlertsSettings, type ExampleScreen } from "./AlertsSettings";
 import type { AlertSimulation } from "./alertSimulation";
 import { Section, Stepper, SwitchRow } from "./editorParts";
-import { FileButton, useUpload } from "./Upload";
 import { SignatureSettings } from "./SignatureSettings";
 
-export function ContentTab({ scoped, edit, simulation, simulationScreens, sendSimulation, board, editBoard }: {
+export function ContentTab({ scoped, edit, simulation, simulationScreens, sendSimulation, board, editBoard, openPictures }: {
+  /** To the pictures tab, where every screen of pictures is edited. */
+  openPictures: () => void;
   scoped: TvConfig;
   /** The whole board, and its own edit: for what every page carries alike (the signature). */
   board: TvConfig;
@@ -29,16 +28,6 @@ export function ContentTab({ scoped, edit, simulation, simulationScreens, sendSi
   simulationScreens: ExampleScreen[];
   sendSimulation: (to: string) => void;
 }) {
-  const { uploading, upload } = useUpload();
-  const addPictures = (files: File[]) =>
-    upload(files, (urls) => {
-      edit("show", (c) => ({
-        ...c,
-        slideshow: { ...c.slideshow, images: [...c.slideshow.images, ...urls.map((url) => ({ url }))] },
-        slides: c.slides.map((s) => (s.kind === "slideshow" ? { ...s, enabled: true } : s)),
-      }));
-      toast.success(urls.length > 1 ? `${urls.length} תמונות הועלו` : "התמונה הועלתה");
-    });
   return (
     <>
       <Section
@@ -91,78 +80,16 @@ export function ContentTab({ scoped, edit, simulation, simulationScreens, sendSi
 
       <Section
         id="content-slideshow"
-        title="מצגת תמונות"
-        hint="תמונות מאירועים, מודעות מעוצבות, תרומות. יוצגו כמסך נפרד. כל תמונה מותאמת אוטומטית לחדות מרבית בטלוויזיה; מודעות עם טקסט עדיף לשמור כתמונה בלי דחיסה (כשמורידים אותה, לבחור &quot;איכות מלאה&quot; ולא &quot;דחוסה&quot;), כדי שהאותיות יישארו חדות."
+        title="תמונות"
+        hint="כל מה שקשור לתמונות - מסכי תמונות, העלאה, החלפה, מחיקה, מסגרות וקולאז'ים - נמצא בלשונית תמונות."
       >
-        <div className="flex flex-wrap items-center gap-3">
-          <FileButton label="הוספת תמונות" multiple busy={uploading} onFiles={(files) => void addPictures(files)} />
-          <span className="flex items-center gap-2 text-sm">
-            זמן לתמונה:
-            <Stepper
-              label="זמן לתמונה"
-              value={scoped.slideshow.secondsPerImage}
-              min={3}
-              max={60}
-              step={1}
-              format={(v) => `${v} שניות`}
-              onChange={(v) =>
-                edit("sh-sec", (c) => ({
-                  ...c,
-                  slideshow: { ...c.slideshow, secondsPerImage: v },
-                }))
-              }
-            />
-          </span>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span>מסכי התמונות של הלוח נערכים בלשונית משלהם.</span>
+          <Button type="button" size="sm" onClick={openPictures}>
+            <Images className="size-4" aria-hidden />
+            ללשונית התמונות
+          </Button>
         </div>
-        {scoped.slideshow.images.length > 0 && (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {scoped.slideshow.images.map((img, i) => (
-              <li key={img.url + i} className="flex items-center gap-2 rounded-lg border p-2">
-                <img src={img.url} alt="" className="h-12 w-20 shrink-0 rounded object-cover" />
-                <Input
-                  value={img.caption ?? ""}
-                  placeholder="כיתוב (לא חובה)"
-                  className="h-8 text-sm"
-                  onChange={(e) =>
-                    edit(`sh-cap:${i}`, (c) => ({
-                      ...c,
-                      slideshow: {
-                        ...c.slideshow,
-                        images: c.slideshow.images.map((x, j) =>
-                          j === i ? { ...x, caption: e.target.value || undefined } : x,
-                        ),
-                      },
-                    }))
-                  }
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 shrink-0"
-                  aria-label="הסרת תמונה"
-                  onClick={async () => {
-                    const ok = await confirmAction({
-                      title: "להסיר את התמונה מהמצגת?",
-                      description: 'אפשר להחזיר עם "צעד אחורה" (Ctrl+Z) עד השמירה.',
-                      confirmLabel: "הסרה",
-                    });
-                    if (!ok) return;
-                    edit("sh-del", (c) => ({
-                      ...c,
-                      slideshow: {
-                        ...c.slideshow,
-                        images: c.slideshow.images.filter((_, j) => j !== i),
-                      },
-                    }));
-                  }}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
       </Section>
 
       <Section

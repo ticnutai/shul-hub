@@ -54,7 +54,8 @@ export function editorPlaces(partsBoard: boolean): Group[] {
       tab: "content",
       label: "תוכן",
       places: [
-        { id: "content-slideshow", label: "מצגת תמונות", words: "תמונות שקופיות" },
+        { id: "content-keep-past", label: "תפילה שכבר עברה", words: "עמעום צבע עבר" },
+        { id: "content-turns", label: "החלפת המידע בתוך המסגרות", words: "שניות דפים מתחלף קצב" },
         { id: "content-ticker", label: "סרגל הודעה רץ", words: "כתובית רצה הודעה" },
         { id: "content-reminders", label: "תזכורות וספירה לאחור", words: "תזכורת לפני הזמנים ספירה" },
       ],

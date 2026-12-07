@@ -1364,7 +1364,7 @@ function TvDesignPanelContent({ studio = false }: { studio?: boolean } = {}) {
         value="content"
         className="mt-3 grid grid-cols-1 items-start gap-4 [&>*]:min-w-0 min-[1700px]:grid-cols-2"
       >
-        <ContentTab scoped={scoped} edit={edit} board={draft} editBoard={editBoard} simulation={simulation} simulationScreens={simulationScreens} sendSimulation={sendSimulation} />
+        <ContentTab openPictures={() => setTab("pictures")} scoped={scoped} edit={edit} board={draft} editBoard={editBoard} simulation={simulation} simulationScreens={simulationScreens} sendSimulation={sendSimulation} />
       </TabsContent>
       <TabsContent value="pictures" className="mt-3 grid grid-cols-1 items-start gap-4 [&>*]:min-w-0">
         <PicturesTab board={draft} editBoard={editBoard} onPreview={(screen) => { setPreviewScreen(screen); showPreview(); }} />
