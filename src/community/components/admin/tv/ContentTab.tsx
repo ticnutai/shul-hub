@@ -63,6 +63,33 @@ export function ContentTab({ scoped, edit, simulation, simulationScreens, sendSi
       </Section>
 
       <Section
+        id="content-turns"
+        title="החלפת המידע בתוך המסגרות"
+        hint="כשהמידע לא נכנס למסגרת בבת אחת - זמני תפילות, שיעורים, זמני היום, הודעות - הוא מתחלף בתוכה דף אחרי דף. גם מסגרת שמחליפה תוכן (למשל דף יומי ועמוד יומי). כשהמתג דלוק: אותו קצב בכל המסגרות, בכל העמודים ובכל הערכות. כשהוא כבוי: כל מסגרת לפי מה שנקבע בה. (זה לא הקצב של המסכים עצמם.)"
+      >
+        <SwitchRow
+          label="קצב אחד לכל המסגרות בלוח"
+          ariaLabel="קצב אחד להחלפת המידע במסגרות"
+          checked={board.turnSeconds !== null}
+          onChange={(on) => editBoard("turn-seconds", (c) => ({ ...c, turnSeconds: on ? 5 : null }))}
+        />
+        {board.turnSeconds !== null && (
+          <span className="flex items-center gap-2 text-sm">
+            המידע מתחלף כל:
+            <Stepper
+              label="כל כמה שניות מתחלף המידע במסגרות"
+              value={board.turnSeconds}
+              min={3}
+              max={60}
+              step={1}
+              format={(v) => `${v} שניות`}
+              onChange={(v) => editBoard("turn-seconds", (c) => ({ ...c, turnSeconds: v }))}
+            />
+          </span>
+        )}
+      </Section>
+
+      <Section
         id="content-slideshow"
         title="מצגת תמונות"
         hint="תמונות מאירועים, מודעות מעוצבות, תרומות. יוצגו כמסך נפרד. כל תמונה מותאמת אוטומטית לחדות מרבית בטלוויזיה; מודעות עם טקסט עדיף לשמור כתמונה בלי דחיסה (כשמורידים אותה, לבחור &quot;איכות מלאה&quot; ולא &quot;דחוסה&quot;), כדי שהאותיות יישארו חדות."

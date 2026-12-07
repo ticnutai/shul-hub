@@ -23,7 +23,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const data = useContext(Context);
   // A frame that takes turns shows the content whose turn it is.
   const turns = element.binding && element.alternates?.length ? [element.binding, ...element.alternates] : null;
-  const e = turns && data ? { ...element, binding: turns[turnOf(turns.length, element.alternateSeconds, data.now)] } : element;
+  const e = turns && data ? { ...element, binding: turns[turnOf(turns.length, data.turnSeconds ?? element.alternateSeconds, data.now)] } : element;
   const deadlines=useDeadlines();
   const paging = useListPaging();
   // Rows taken off each page of a list that does not fit even at its smallest (useFitList): the rest go to the next page.
@@ -96,7 +96,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const nowMin = jerusalemMinutes(data.now);
   const next = mark.shape === 'none' ? -1 : nextRow(rows.map(r => r[1]), nowMin);
   // Held in the editor: the page of "הבא", turned by hand (listPaging.ts).
-  const page = scrolling ? 0 : listPage(pages, per, next, data.now, paging, e.pageSeconds ?? 15);
+  const page = scrolling ? 0 : listPage(pages, per, next, data.now, paging, data.turnSeconds ?? e.pageSeconds ?? 15);
   // What is over, faded - its own setting, apart from the mark (nextMark.ts fadesPast).
   // ...unless the board keeps what has passed in the colour of the rest (TvConfig.keepPast).
   const dim = !data.keepPast && fadesPast(mark);
@@ -162,7 +162,7 @@ function Notices({ text, e, binding = 'announcements', split = /\n\n/ }: { text:
   const notices = text.split(split);
   const [paged, setPaged] = useState<string | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
-  const turn = paged === text && notices.length > 1 && data ? turnOf(notices.length, 20, data.now) : -1;
+  const turn = paged === text && notices.length > 1 && data ? turnOf(notices.length, data.turnSeconds ?? 20, data.now) : -1;
   const shown = turn >= 0 ? notices[turn] : text;
   if (moving === shown) {
     return (
@@ -430,7 +430,7 @@ function FitLabel({ text, grow = true }: { text: string; grow?: boolean }) {
  */
 export function PlainText({ e }: { e: BoardElement }) {
   const data = useContext(Context);
-  const text = e.alternateTexts ? e.alternateTexts[data ? turnOf(e.alternateTexts.length, e.alternateSeconds, data.now) : 0] : e.text;
+  const text = e.alternateTexts ? e.alternateTexts[data ? turnOf(e.alternateTexts.length, data.turnSeconds ?? e.alternateSeconds, data.now) : 0] : e.text;
   return wraps(e) ? <WrapText text={text} e={e} lineHeight={1.25} /> : <FitLine text={text} e={e} />;
 }
 

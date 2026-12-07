@@ -18,6 +18,8 @@ export interface ElementData { now: Date; shabbat?: [string, string][]; shabbatT
   signature?: TvConfig['signature'];
   /** What has passed keeps the colour of the rest, in every list (TvConfig.keepPast). */
   keepPast?: boolean;
+  /** How often the content inside every frame turns, when the board sets it (TvConfig.turnSeconds). */
+  turnSeconds?: number | null;
   /** This Shabbat's start and end, each on its own line (a plaque of its own in a Shabbat kit). */
   shabbatIn?: string; shabbatOut?: string }
 /**
@@ -79,6 +81,7 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
       logos:config?.logos.map(l=>({url:l.urlDark||l.url,name:l.name})),
       signature:config?.signature,
       keepPast:config?.keepPast,
+      turnSeconds:config?.turnSeconds,
       ...(context.zmanimOn ? (() => { const s = shabbatInfo(now, context.zmanimOn!); return { shabbat: s.rows, shabbatTitle: s.title, shabbatIn: `כניסת השבת  ${s.rows[0][1]}`, shabbatOut: `צאת השבת  ${s.rows[1][1]}` }; })() : {}),
       announcements:notices.length?notices.map(a=>[a.title,a.body].filter(Boolean).join('\n')).join('\n\n'):'אין הודעות כרגע',
     }:{}),

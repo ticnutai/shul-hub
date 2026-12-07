@@ -102,6 +102,16 @@ describe('הסימון על הלוח', () => {
     expect(normalizeTvConfig({}).keepPast).toBe(false);
   });
 
+  it("a board's own pace: every list turns its page every so many seconds, whatever the list says", () => {
+    const many: ElementData = { now: new Date(5_000), prayers: Array.from({ length: 8 }, (_, i) => [`תפילה ${i + 1}`, 'אחרי ערבית'] as [string, string]), lessons: [] };
+    const rows = (d: ElementData) => render(<ElementDataProvider value={d}><BoundElement element={part({ rowsPerPage: 4, pageSeconds: 15, nextMark: { shape: 'none' } })} /></ElementDataProvider>).container.textContent ?? '';
+    // At five seconds: the list's own fifteen still on its first page; the board's five on the second.
+    expect(rows(many)).toContain('תפילה 1');
+    expect(rows({ ...many, turnSeconds: 5 })).toContain('תפילה 5');
+    expect(normalizeTvConfig({ turnSeconds: 5 }).turnSeconds).toBe(5);
+    expect(normalizeTvConfig({}).turnSeconds).toBeNull();
+  });
+
   it('the mark in the colour chosen', () => {
     const row = show(part({ nextMark: { shape: 'frame', color: '#ff0000' } }), at('05:00')).querySelector<HTMLElement>('[data-next]');
     expect(row?.style.boxShadow).toMatch(/255, 0, 0/);
