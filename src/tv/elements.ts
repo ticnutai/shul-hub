@@ -7,7 +7,7 @@ import { ZMAN_DISPLAY_KEYS } from '@/community/lib/zmanim';
 /** Free elements share the board's config, undo history and renderer. Coordinates are percentages. */
 export const ELEMENT_KINDS = ['column', 'ornament', 'frame', 'box', 'text', 'image'] as const;
 export type ElementKind = typeof ELEMENT_KINDS[number];
-export const ELEMENT_BINDINGS = ['clock', 'analog', 'prayers', 'lessons', 'title', 'date', 'occasion', 'zmanim', 'footer', 'logos', 'announcements', 'parasha', 'dafYomi', 'amudYomi', 'seasonal', 'shabbat', 'shabbatTitle', 'occasionPictures', 'chanukiah', 'rabbiCard'] as const;
+export const ELEMENT_BINDINGS = ['clock', 'analog', 'prayers', 'lessons', 'title', 'date', 'occasion', 'zmanim', 'footer', 'logos', 'announcements', 'parasha', 'dafYomi', 'amudYomi', 'seasonal', 'shabbat', 'shabbatTitle', 'occasionPictures', 'chanukiah', 'rabbiCard', 'shabbatIn', 'shabbatOut'] as const;
 export type ElementBinding = typeof ELEMENT_BINDINGS[number];
 export const ELEMENT_NAMES: Record<ElementKind, string> = { column: 'עמוד קלאסי', ornament: 'עיטור', frame: 'מסגרת', box: 'תיבה', text: 'טקסט', image: 'תמונה' };
 export interface BoardElement {
@@ -269,6 +269,7 @@ export const BINDING_LABELS: Record<ElementBinding, string> = {
   clock: 'שעון דיגיטלי', analog: 'שעון מחוגים',
   occasionPictures: 'תמונות המועד', chanukiah: 'נרות החנוכייה לפי היום',
   rabbiCard: 'כרטיס הרב עם קוד לסריקה',
+  shabbatIn: 'כניסת השבת', shabbatOut: 'צאת השבת',
 };
 
 /**

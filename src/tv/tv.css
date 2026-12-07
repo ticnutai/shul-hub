@@ -4719,3 +4719,12 @@
   inset: 0;
   background: radial-gradient(ellipse 42% 85% at 50% 55%, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.12) 70%, transparent);
 }.tv-signature-strip .tv-rabbi-card { width: auto; height: 94%; position: relative; z-index: 1; }
+.tv-signature-strip { overflow: hidden; }
+.tv-signature-strip-bg {
+  position: absolute;
+  inset: -20%;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  filter: blur(1.4cqh) brightness(0.9);
+}
+.tv-signature-strip::before { z-index: 0; }

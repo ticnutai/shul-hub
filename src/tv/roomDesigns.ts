@@ -292,6 +292,29 @@ const ROOMS: Room[] = [
       { key: 'footer', name: 'פרשה ולימוד יומי', rect: [12, 90, 76, 5], binding: 'footer', size: 1.7 },
     ],
   },
+  {
+    /*
+     * Shabbat in Jerusalem stone (7.12.2026, after the gabbai's own picture):
+     * the old city's walls at sunset above, three marble panels framed in gold
+     * - the prayers, the community's notices, the shiurim - candles, challot
+     * and the kiddush cup on the sill, and three plaques at the foot: the
+     * Shabbat's coming in and going out, and "לכבוד שבת קודש" between them.
+     */
+    id: 'shabbatstone', name: 'שבת — אבן ירושלמית', picture: '/new-shul-assets/room-shabbat-stone.webp', theme: 'stone',
+    ink: '#3a230f', accent: '#7b4a16', board: 'transparent', frame: 'transparent', heavy: true,
+    panels: [
+      { key: 'prayers', name: 'זמני תפילה', rect: [68.4, 26.5, 25, 49.4], binding: 'prayers', shape: 'rectangle', rows: 6, size: 2.6 },
+      { key: 'notices', name: 'הודעות הקהילה', rect: [34.8, 26.5, 30, 39.5], binding: 'announcements', shape: 'rectangle', size: 2.3, wrap: true },
+      { key: 'lessons', name: 'שיעורי תורה', rect: [6.9, 26.5, 24.6, 49.4], binding: 'lessons', shape: 'rectangle', rows: 4, size: 2.3 },
+    ],
+    free: [
+      { key: 'title', name: 'שבת שלום ומבורך', rect: [32, 6.2, 36, 9.4], text: 'שבת שלום ומבורך', size: 6.4, accent: true, font: 'frank' },
+      { key: 'parasha', name: 'שבת קודש ופרשת השבוע', rect: [36, 15.9, 28, 4.4], binding: 'shabbatTitle', size: 2.6 },
+      { key: 'in', name: 'כניסת השבת', rect: [69, 86.8, 26.6, 8], binding: 'shabbatIn', size: 2.8 },
+      { key: 'honour', name: 'לכבוד שבת קודש', rect: [36.4, 86.8, 27.2, 8], text: 'לכבוד שבת קודש', size: 3.2, accent: true, font: 'frank' },
+      { key: 'out', name: 'צאת השבת', rect: [4.4, 86.8, 26.6, 8], binding: 'shabbatOut', size: 2.8 },
+    ],
+  },
   /*
    * Chanukah: four rooms in one family - velvet or stone, three arches of
    * parchment and the menorah lit before them (painted for the board,

@@ -12,7 +12,9 @@ export function TvSignature({ signature: s, cardInPage = false, strip = false, b
   if (!s.enabled) return null;
   // The strip along the foot: the page above it was made shorter for it (TvBoard), so it covers nothing.
   const foot = strip && !cardInPage ? (
-    <div className="tv-signature-strip" data-testid="tv-signature-strip" style={{ height: `${FOOT_STRIP}%`, ...(backdrop ? { backgroundImage: `url("${backdrop}")`, backgroundSize: `100% ${(10000 / FOOT_STRIP).toFixed(1)}%` } : {}) }} data-backdrop={backdrop ? "page" : undefined}>
+    <div className="tv-signature-strip" data-testid="tv-signature-strip" style={{ height: `${FOOT_STRIP}%` }} data-backdrop={backdrop ? "page" : undefined}>
+      {/* The foot of the page's own picture, softened: its colours, not its shapes (half plaques showed through). */}
+      {backdrop && <div className="tv-signature-strip-bg" aria-hidden style={{ backgroundImage: `url("${backdrop}")`, backgroundSize: `100% ${(10000 / FOOT_STRIP).toFixed(1)}%` }} />}
       <RabbiCard signature={s} height={FOOT_STRIP * 0.94} width={100} />
     </div>
   ) : null;
