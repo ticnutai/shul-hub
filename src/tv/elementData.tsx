@@ -98,7 +98,8 @@ export function BoundElement({ element }: { element: BoardElement }) {
   // Held in the editor: the page of "הבא", turned by hand (listPaging.ts).
   const page = scrolling ? 0 : listPage(pages, per, next, data.now, paging, e.pageSeconds ?? 15);
   // What is over, faded - its own setting, apart from the mark (nextMark.ts fadesPast).
-  const dim = fadesPast(mark);
+  // ...unless the board keeps what has passed in the colour of the rest (TvConfig.keepPast).
+  const dim = !data.keepPast && fadesPast(mark);
   /**
    * A list the gabbai centred (align "center"): a small table in the middle
    * of the frame - the names in a column, the times in a column beside them -

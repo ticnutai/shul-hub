@@ -2598,13 +2598,21 @@
   opacity: 0.72;
 }
 
-.tv-root.is-light .is-past .tv-dash-time,
-.tv-root.is-light .tv-dash-row.is-past .tv-dash-time,
+.tv-root.is-light:not(.keeps-past) .is-past .tv-dash-time,
+.tv-root.is-light:not(.keeps-past) .tv-dash-row.is-past .tv-dash-time,
 /* the zmanim list puts its time in a <dd>, not in a class of its own */
-.tv-root.is-light .tv-zman-row.is-past dd,
-.tv-root.is-light .tv-minyan-row.is-past .tv-dash-time,
-.tv-root.is-light .tv-tl-row.is-past .tv-dash-time {
+.tv-root.is-light:not(.keeps-past) .tv-zman-row.is-past dd,
+.tv-root.is-light:not(.keeps-past) .tv-minyan-row.is-past .tv-dash-time,
+.tv-root.is-light:not(.keeps-past) .tv-tl-row.is-past .tv-dash-time {
   color: var(--tv-text-dim);
+}
+
+/* What has passed in the colour of the rest (TvConfig.keepPast): no row fades, on any page. */
+.tv-root.keeps-past .is-past,
+.tv-root.keeps-past .tv-dash-row.is-past,
+.tv-root.is-light.keeps-past .is-past,
+.tv-root.is-light.keeps-past .tv-dash-row.is-past {
+  opacity: 1;
 }
 
 

@@ -50,6 +50,19 @@ export function ContentTab({ scoped, edit, simulation, simulationScreens, sendSi
       </Section>
 
       <Section
+        id="content-keep-past"
+        title="תפילה שכבר עברה"
+        hint="כשהמתג דלוק: תפילה, שיעור או זמן שהשעה שלהם עברה נשארים באותו צבע כמו שאר השורות - בכל העמודים ובכל הערכות, גם בערכה שתבחרו בעתיד. כשהוא כבוי: כל רשימה לפי מה שנקבע בה (&quot;עמעום מה שכבר עבר&quot;)."
+      >
+        <SwitchRow
+          label="תפילה שעברה נשארת באותו צבע, בכל הלוח"
+          ariaLabel="תפילה שעברה נשארת באותו צבע"
+          checked={board.keepPast}
+          onChange={(on) => editBoard("keep-past", (c) => ({ ...c, keepPast: on }))}
+        />
+      </Section>
+
+      <Section
         id="content-slideshow"
         title="מצגת תמונות"
         hint="תמונות מאירועים, מודעות מעוצבות, תרומות. יוצגו כמסך נפרד. כל תמונה מותאמת אוטומטית לחדות מרבית בטלוויזיה; מודעות עם טקסט עדיף לשמור כתמונה בלי דחיסה (כשמורידים אותה, לבחור &quot;איכות מלאה&quot; ולא &quot;דחוסה&quot;), כדי שהאותיות יישארו חדות."

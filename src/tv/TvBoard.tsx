@@ -281,6 +281,9 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
           // and some things that read on navy vanish on parchment.
           getTheme(config.theme, config.customThemes).light ? " is-light" : ""
         }${config.backgroundImage ? " has-bg-image" : ""}${
+          // What has passed in the colour of the rest (TvConfig.keepPast, tv.css).
+          config.keepPast ? " keeps-past" : ""
+        }${
           config.backgroundImage && config.backgroundOverlay ? " has-bg-overlay" : ""
         }${
           config.backgroundGradient ? " has-bg-gradient" : ""

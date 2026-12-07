@@ -16,6 +16,8 @@ export interface ElementData { now: Date; shabbat?: [string, string][]; shabbatT
   occasionPictures?: string[];
   /** The synagogue's signature (signature.ts), for the rabbi's card set into a page (rabbiCard). */
   signature?: TvConfig['signature'];
+  /** What has passed keeps the colour of the rest, in every list (TvConfig.keepPast). */
+  keepPast?: boolean;
   /** This Shabbat's start and end, each on its own line (a plaque of its own in a Shabbat kit). */
   shabbatIn?: string; shabbatOut?: string }
 /**
@@ -76,6 +78,7 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
       footer:[day!.parasha,`דף יומי: ${dafYomi(now)?.label??''}`,`עמוד יומי: ${amudYomi(now).label}`,seasonalPrayers(day!.prayerDate).text].filter(Boolean).join('   ·   '),
       logos:config?.logos.map(l=>({url:l.urlDark||l.url,name:l.name})),
       signature:config?.signature,
+      keepPast:config?.keepPast,
       ...(context.zmanimOn ? (() => { const s = shabbatInfo(now, context.zmanimOn!); return { shabbat: s.rows, shabbatTitle: s.title, shabbatIn: `כניסת השבת  ${s.rows[0][1]}`, shabbatOut: `צאת השבת  ${s.rows[1][1]}` }; })() : {}),
       announcements:notices.length?notices.map(a=>[a.title,a.body].filter(Boolean).join('\n')).join('\n\n'):'אין הודעות כרגע',
     }:{}),

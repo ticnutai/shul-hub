@@ -621,6 +621,12 @@ export interface TvConfig {
   clockStyle: ClockStyle;
   /** בס״ד, the logo and the rabbi's card on every page (signature.ts). */
   signature: TvSignature;
+  /**
+   * A prayer, lesson or time that has passed keeps the colour of the rest, on
+   * every page and in every kit, whatever each list says of itself (the
+   * gabbai, 7.12.2026). false - each list as it is set (nextMark.ts fadesPast).
+   */
+  keepPast: boolean;
   /** A frame for the whole board (BOARD_FRAMES); null - none. */
   boardFrame: BoardFrame | null;
   /** Where the board's frame stands and how big it is (boardFrame.ts). */
@@ -950,6 +956,7 @@ export const DEFAULT_TV_CONFIG: TvConfig = {
   backgroundTune: DEFAULT_BACKGROUND_TUNE,
   frameStyle: DEFAULT_FRAME_STYLE,
   signature: DEFAULT_SIGNATURE,
+  keepPast: false,
   boardFrame: null,
   boardFrameTune: DEFAULT_BOARD_FRAME_TUNE,
   boardFrameImage: null,
@@ -1654,6 +1661,7 @@ function normalizeStored(stored: unknown): TvConfig {
     boardFrameImage: typeof raw.boardFrameImage === "string" && isSafeUrl(raw.boardFrameImage) ? raw.boardFrameImage : null,
     myBoardFrames: normalizeMyBoardFrames(raw.myBoardFrames),
     signature: normalizeSignature(raw.signature),
+    keepPast: raw.keepPast === true,
     titleStyle: TITLE_STYLES.includes(raw.titleStyle as TitleStyle) ? (raw.titleStyle as TitleStyle) : d.titleStyle,
     boardFrameTune: normalizeBoardFrameTune(raw.boardFrameTune),
     frame: normalizeFrame(raw.frame, d.frame),

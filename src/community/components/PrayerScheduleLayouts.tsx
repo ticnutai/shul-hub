@@ -49,7 +49,9 @@ export function details(row: ResolvedMinyan): string {
  *
  * Answers the one question most people have on opening the page — "what is
  * the next minyan?" — without making them scan. Minyanim that have already
- * started are dimmed rather than hidden, since latecomers still look them up.
+ * started stay, in the same colour as the rest (the gabbai, 7.12.2026: a
+ * prayer that has passed keeps its letters' colour) - only its dot on the
+ * rail goes grey - since latecomers still look them up.
  */
 export function TimelineLayout({ rows, prayerTabs, isToday = true }: LayoutProps) {
   const { next: nextIndex, past } = useNextIndex(rows, isToday);
@@ -67,7 +69,8 @@ export function TimelineLayout({ rows, prayerTabs, isToday = true }: LayoutProps
         return (
           <li
             key={row.minyan.id}
-            className={`relative flex items-center gap-4 py-2.5 ${isPast ? "opacity-55" : ""}`}
+            className="relative flex items-center gap-4 py-2.5"
+            data-past={isPast || undefined}
           >
             <span
               aria-hidden

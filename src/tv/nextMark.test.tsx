@@ -4,6 +4,7 @@ import { BoundElement, ElementDataProvider, type ElementData } from './elementDa
 import { newElement, normalizeElements, type BoardElement } from './elements';
 import { inkOn, markAlpha, nextRow, nextRowStyle, normalizeNextMark, rowPast, saturate } from './nextMark';
 import { listPage } from './listPaging';
+import { normalizeTvConfig } from './config';
 
 /** A moment in Jerusalem, on a winter day (UTC+2). */
 const at = (hhmm: string) => new Date(`2026-11-18T${hhmm}:00+02:00`);
@@ -90,6 +91,15 @@ describe('הסימון על הלוח', () => {
     expect(show(part({ nextMark: { shape: 'badge' } }), at('05:00')).querySelector('[data-next-badge]')?.textContent).toBe('הבא');
     expect(show(part({ nextMark: { shape: 'dot', color: '#ff0000' } }), at('05:00')).querySelector('[data-next-dot]')).not.toBeNull();
     expect(show(part({ nextMark: { shape: 'none' } }), at('05:00')).querySelector('[data-next]')).toBeNull();
+  });
+
+  it('a board that keeps what has passed: no row fades, whatever the list says of itself', () => {
+    const c = render(<ElementDataProvider value={{ ...data(at('13:30')), keepPast: true }}><BoundElement element={part({ nextMark: { shape: 'fill', dimPast: true } })} /></ElementDataProvider>).container;
+    const rows = [...c.querySelectorAll<HTMLElement>('[data-content-binding="prayers"] > div')];
+    expect(rows[0].style.opacity).toBe('');
+    expect(c.querySelector('[data-next]')?.textContent).toContain('מנחה');
+    expect(normalizeTvConfig({ keepPast: true }).keepPast).toBe(true);
+    expect(normalizeTvConfig({}).keepPast).toBe(false);
   });
 
   it('the mark in the colour chosen', () => {
