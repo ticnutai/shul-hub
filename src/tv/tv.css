@@ -4557,14 +4557,16 @@
   pointer-events: none;
   direction: rtl;
 }
+/* בס״ד in the very corner on the right, as it is written at the head of a page; the logo a little under it. */
 .tv-signature-corner {
   position: absolute;
   top: 0.9cqh;
   right: 0.9cqw;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 0.5cqh;
+  /* The board is written from the right: the start is the right edge. */
+  align-items: flex-start;
+  gap: 1.3cqh;
 }
 .tv-signature-bsd {
   font-family: "Frank Ruhl Libre", "David Libre", serif;
