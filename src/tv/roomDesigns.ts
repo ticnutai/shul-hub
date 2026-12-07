@@ -380,7 +380,7 @@ const ROOMS: Room[] = [
       { key: 'zmanim', name: 'זמני היום', rect: [35.6, 32.8, 28.8, 25], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
     ],
     free: [
-      { key: 'title', name: 'שם בית הכנסת', rect: [37, 9.6, 26, 5.6], binding: 'title', size: 3.3 },
+      { key: 'title', name: 'שם בית הכנסת', rect: [37, 8.1, 26, 5.6], binding: 'title', size: 3.3 },
       { key: 'clock', name: 'שעון חי', rect: [43, 16, 14, 8.6], binding: 'clock', size: 6, accent: true },
       { key: 'date', name: 'תאריך עברי', rect: [38, 24.8, 24, 3.4], binding: 'date', size: 2.3 },
       { key: 'occasion', name: 'המועד היום', rect: [38, 28.2, 24, 4.4], binding: 'occasion', size: 3, accent: true },
@@ -398,10 +398,10 @@ const ROOMS: Room[] = [
     panels: [
       { key: 'prayers', name: 'זמני תפילות', rect: [73.8, 15, 18.9, 70], binding: 'prayers', shape: 'arch', rows: 6, size: 2.8 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [7.3, 15.3, 18.8, 69.9], binding: 'lessons', shape: 'arch', rows: 4, size: 2.4 },
-      { key: 'zmanim', name: 'זמני היום', rect: [35.6, 32.8, 28.8, 21.5], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
+      { key: 'zmanim', name: 'זמני היום', rect: [35.6, 32.8, 28.8, 24.5], binding: 'zmanim', shape: 'rounded', rows: 5, size: 2.45, align: 'center' },
     ],
     free: [
-      { key: 'title', name: 'שם בית הכנסת', rect: [37, 9.6, 26, 5.6], binding: 'title', size: 3.3 },
+      { key: 'title', name: 'שם בית הכנסת', rect: [37, 8.1, 26, 5.6], binding: 'title', size: 3.3 },
       { key: 'clock', name: 'שעון חי', rect: [43, 16, 14, 8.6], binding: 'clock', size: 6, accent: true },
       { key: 'date', name: 'תאריך עברי', rect: [38, 24.8, 24, 3.4], binding: 'date', size: 2.3 },
       { key: 'occasion', name: 'המועד היום', rect: [38, 28.2, 24, 4.4], binding: 'occasion', size: 3, accent: true },
