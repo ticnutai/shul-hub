@@ -23,3 +23,9 @@ export function chanukahCandles(prayerDate: Date): number {
 export function litCandles(count: number): boolean[] {
   return Array.from({ length: 8 }, (_, i) => i >= 8 - count);
 }
+
+const NIGHTS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שביעי', 'שמיני'];
+/** The night's name under the menorah: "נר רביעי"; out of Chanukah, the greeting. */
+export function chanukahNightName(count: number): string {
+  return count >= 1 && count <= 8 ? `נר ${NIGHTS[count - 1]}` : 'חנוכה שמח';
+}

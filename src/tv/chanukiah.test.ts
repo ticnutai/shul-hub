@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chanukahCandles, litCandles } from "./chanukiah";
+import { chanukahCandles, chanukahNightName, litCandles } from "./chanukiah";
 import { hebrewDayAt } from "./hebrewDay";
 
 // Israel, winter time (UTC+2). Chanukah 5787: the first candle on the evening of Friday 4.12.2026.
@@ -32,5 +32,12 @@ describe("the menorah's candles on the board", () => {
     expect(litCandles(3)).toEqual([false, false, false, false, false, true, true, true]);
     expect(litCandles(0).some(Boolean)).toBe(false);
     expect(litCandles(8).every(Boolean)).toBe(true);
+  });
+
+  it("names the night under the menorah, and greets out of Chanukah", () => {
+    expect(chanukahNightName(3)).toBe("נר שלישי");
+    expect(chanukahNightName(candles("2026-12-07T15:00:00Z", "2026-12-07"))).toBe("נר רביעי");
+    expect(chanukahNightName(8)).toBe("נר שמיני");
+    expect(chanukahNightName(0)).toBe("חנוכה שמח");
   });
 });

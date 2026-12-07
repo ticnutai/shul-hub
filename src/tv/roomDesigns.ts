@@ -304,7 +304,7 @@ const ROOMS: Room[] = [
     ink: '#3a230f', accent: '#7b4a16', board: 'transparent', frame: 'transparent', heavy: true,
     panels: [
       { key: 'prayers', name: 'זמני תפילה', rect: [68.4, 26.5, 25, 49.4], binding: 'prayers', shape: 'rectangle', rows: 6, size: 2.6 },
-      { key: 'notices', name: 'הודעות הקהילה', rect: [34.8, 26.5, 30, 39.5], binding: 'announcements', shape: 'rectangle', size: 2.3, wrap: true },
+      { key: 'notices', name: 'הודעות הקהילה', rect: [34.8, 26.5, 30, 39.5], binding: 'announcements', shape: 'rectangle', size: 2.4 },
       { key: 'lessons', name: 'שיעורי תורה', rect: [6.9, 26.5, 24.6, 49.4], binding: 'lessons', shape: 'rectangle', rows: 4, size: 2.3 },
     ],
     free: [
@@ -408,6 +408,30 @@ const ROOMS: Room[] = [
       // The strip of the picture over the cups: 670-1250 x 600-720 of 1920 x 1080 (elementData's Chanukiah).
       { key: 'candles', name: 'נרות החנוכייה', rect: [34.896, 55.556, 30.208, 11.111], binding: 'chanukiah', size: 2 },
       { key: 'additions', name: 'בתפילה מוסיפים', rect: [42.3, 87.6, 15.4, 7.8], binding: 'seasonal', size: 1.9, accent: true, wrap: true },
+    ],
+  },
+  {
+    /*
+     * Chanukah in navy and mother of pearl (7.12.2026, after the gabbai's own
+     * picture): the menorah in a medallion of pearl and sapphires, lit by the
+     * day (chanukiah, its cups "pearl") with the night named under it ("נר
+     * רביעי"), and the parchment beside it - the prayers across its top, the
+     * shiurim and the notices under them.
+     */
+    id: 'hanukkahpearl', name: 'חנוכה — צדפים ומדליון', picture: '/new-shul-assets/room-hanukkah-pearl.webp', theme: 'stone',
+    ink: '#1b2150', accent: '#8a5a10', board: 'transparent', frame: 'transparent', heavy: true,
+    panels: [
+      { key: 'prayers', name: 'זמני תפילה', rect: [48.5, 15.4, 45, 29], binding: 'prayers', shape: 'rectangle', rows: 4, size: 2.6, align: 'center' },
+      { key: 'notices', name: 'הודעות הקהילה', rect: [71.8, 45.2, 22, 24.4], binding: 'announcements', shape: 'rectangle', size: 2.2 },
+      { key: 'lessons', name: 'שיעורי תורה', rect: [48.5, 45.2, 22, 24.4], binding: 'lessons', shape: 'rectangle', rows: 2, size: 2 },
+    ],
+    free: [
+      { key: 'title', name: 'חנוכה שמח', rect: [53, 0.4, 36, 6.4], text: 'חנוכה שמח', size: 5.2, font: 'frank', color: '#f3d27a', shadow: true },
+      // The cups in the medallion: 110-610 x 170-290 of the picture's 1536 x 864 (elementData's MENORAHS.pearl).
+      { key: 'candles', name: 'נרות החנוכייה', rect: [7.161, 19.676, 32.552, 13.889], binding: 'chanukiah', text: 'pearl', size: 2 },
+      { key: 'night', name: 'נר הערב', rect: [16.2, 62.4, 14.6, 7.2], binding: 'chanukahNight', size: 3.2 },
+      { key: 'date', name: 'תאריך עברי', rect: [48.5, 70, 45, 3.8], binding: 'date', size: 2 },
+      { key: 'days', name: 'בימים ההם בזמן הזה', rect: [32, 83.8, 35.4, 10.4], text: 'בימים ההם בזמן הזה', size: 3.8, accent: true, font: 'frank' },
     ],
   },
   {

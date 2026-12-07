@@ -12,7 +12,7 @@ import { listPage, useListPaging } from './listPaging';
 import { pictureGroups, type PictureSize } from './pictureGroups';
 import { isVideo } from './media';
 import { useHebrewDay } from './hebrewDay';
-import { chanukahCandles, litCandles } from './chanukiah';
+import { chanukahCandles, chanukahNightName, litCandles } from './chanukiah';
 import { RabbiCard } from './TvSignature';
 
 import type { ElementData } from './elementContent';
@@ -34,7 +34,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const look = textLook(e);
   const style: CSSProperties = { width: '100%', height: '100%', fontSize: `${e.fontSize}cqh`, ...look };
   if (!data) {
-    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד',chanukiah:'נרות החנוכייה',rabbiCard:'כרטיס הרב',shabbatIn:'כניסת השבת',shabbatOut:'צאת השבת'};
+    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד',chanukiah:'נרות החנוכייה',rabbiCard:'כרטיס הרב',shabbatIn:'כניסת השבת',shabbatOut:'צאת השבת',chanukahNight:'נר רביעי'};
     return <div style={{ ...style, display: 'grid', placeItems: 'center' }}>{e.binding ? labels[e.binding] : e.text}</div>;
   }
   if(e.binding==='prayers' && countdown?.stage==='panel') return <DeadlineCard alert={countdown}/>;
@@ -67,7 +67,8 @@ export function BoundElement({ element }: { element: BoardElement }) {
     if (!pics.length) return <div data-content-binding="occasionPictures" style={{ ...style, display: 'grid', placeItems: 'center', fontSize: '2.2cqh' }}>מעלים תמונות למועד בעורך, בלשונית "מועדים"</div>;
     return <PictureTurns pics={pics} frame={(e.width * 16) / (e.height * 9)} seconds={e.alternateSeconds ?? 20} />;
   }
-  if (e.binding === 'chanukiah') return <Chanukiah now={data.now} />;
+  if (e.binding === 'chanukiah') return <Chanukiah now={data.now} menorah={e.text} />;
+  if (e.binding === 'chanukahNight') return <ChanukahNight e={e} now={data.now} />;
   if (e.binding === 'rabbiCard') return <RabbiCard signature={data.signature} height={e.height} width={e.width} />;
   if(e.binding==='announcements' && !wraps(e)) return <Notices text={data.announcements ?? ''} e={e} />;
   // The day's line, too long on a day with much to say (Rosh Chodesh in Chanukah): its parts in turns.
@@ -181,9 +182,16 @@ function Notices({ text, e, binding = 'announcements', split = /\n\n/ }: { text:
  * 1920 x 1080), so the flames are placed in the picture's own pixels; the
  * board and the picture are both 16:9, so nothing is stretched.
  */
-const CANDLES_X = [684, 750, 815, 882, 1037, 1104, 1170, 1236];
-const CANDLE = { base: 716, height: 46, width: 15 };
-const SHAMASH = { x: 960, base: 689, height: 56, width: 17 };
+/**
+ * Each painted menorah's cups, in its picture's own pixels; the part's box is
+ * iew of that picture. The part's text names the menorah ("pearl"); none,
+ * the gold one of "חנוכיית זהב".
+ */
+const MENORAHS = {
+  gold: { view: '670 600 580 120', cups: [684, 750, 815, 882, 1037, 1104, 1170, 1236], candle: { base: 716, height: 46, width: 15 }, shamash: { x: 960, base: 689, height: 56, width: 17 } },
+  // "חנוכה — צדפים ומדליון" (1536 x 864): the cups in the medallion.
+  pearl: { view: '110 170 500 120', cups: [131, 187.5, 244, 301, 416.5, 472.5, 529, 585], candle: { base: 279, height: 38, width: 12 }, shamash: { x: 359, base: 229, height: 44, width: 13 } },
+} as const;
 function Flame({ x, base, height, width, delay }: { x: number; base: number; height: number; width: number; delay: number }) {
   const body = (h: number, w: number) => `M${x},${base - h} C${x + w * 0.62},${base - h * 0.5} ${x + w * 0.5},${base} ${x},${base} C${x - w * 0.5},${base} ${x - w * 0.62},${base - h * 0.5} ${x},${base - h} Z`;
   // A live flame, not a still one (the gabbai, 7.12.2026): it sways, licks upward, its core flickers and
@@ -203,11 +211,16 @@ function Flame({ x, base, height, width, delay }: { x: number; base: number; hei
     </g>
   );
 }
-function Chanukiah({ now }: { now: Date }) {
+/** "נר רביעי" - the night's candle by name, turning with the menorah at sunset (chanukahNight). */
+function ChanukahNight({ e, now }: { e: BoardElement; now: Date }) {
+  return <FitLine binding="chanukahNight" text={chanukahNightName(chanukahCandles(useHebrewDay(now).prayerDate))} e={e} />;
+}
+function Chanukiah({ now, menorah }: { now: Date; menorah?: string }) {
+  const m = MENORAHS[menorah === 'pearl' ? 'pearl' : 'gold'];
   const count = chanukahCandles(useHebrewDay(now).prayerDate);
   const lit = litCandles(count);
   return (
-    <svg data-content-binding="chanukiah" data-candles={count} viewBox="670 600 580 120" preserveAspectRatio="none" width="100%" height="100%" style={{ overflow: 'visible', display: 'block' }} aria-label={count ? `${count} נרות ושמש` : 'החנוכייה כבויה'}>
+    <svg data-content-binding="chanukiah" data-candles={count} viewBox={m.view} preserveAspectRatio="none" width="100%" height="100%" style={{ overflow: 'visible', display: 'block' }} aria-label={count ? `${count} נרות ושמש` : 'החנוכייה כבויה'}>
       <defs>
         <radialGradient id="tv-flame-glow">
           <stop offset="0" stopColor="#ffd27a" stopOpacity="0.55" />
@@ -220,8 +233,8 @@ function Chanukiah({ now }: { now: Date }) {
           <stop offset="1" stopColor="#fff6c8" />
         </linearGradient>
       </defs>
-      {count > 0 && <Flame x={SHAMASH.x} base={SHAMASH.base} height={SHAMASH.height} width={SHAMASH.width} delay={0.3} />}
-      {CANDLES_X.map((x, i) => lit[i] && <Flame key={x} x={x} base={CANDLE.base} height={CANDLE.height} width={CANDLE.width} delay={(i * 0.37) % 1.4} />)}
+      {count > 0 && <Flame x={m.shamash.x} base={m.shamash.base} height={m.shamash.height} width={m.shamash.width} delay={0.3} />}
+      {m.cups.map((x, i) => lit[i] && <Flame key={x} x={x} base={m.candle.base} height={m.candle.height} width={m.candle.width} delay={(i * 0.37) % 1.4} />)}
     </svg>
   );
 }
