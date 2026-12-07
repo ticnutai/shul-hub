@@ -11,6 +11,8 @@ import { jerusalemMinutes } from './useBoardData';
 import { listPage, useListPaging } from './listPaging';
 import { pictureGroups, type PictureSize } from './pictureGroups';
 import { isVideo } from './media';
+import { useHebrewDay } from './hebrewDay';
+import { chanukahCandles, litCandles } from './chanukiah';
 
 import type { ElementData } from './elementContent';
 export type { ElementData } from './elementContent';
@@ -31,7 +33,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const look = textLook(e);
   const style: CSSProperties = { width: '100%', height: '100%', fontSize: `${e.fontSize}cqh`, ...look };
   if (!data) {
-    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד'};
+    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד',chanukiah:'נרות החנוכייה'};
     return <div style={{ ...style, display: 'grid', placeItems: 'center' }}>{e.binding ? labels[e.binding] : e.text}</div>;
   }
   if(e.binding==='prayers' && countdown?.stage==='panel') return <DeadlineCard alert={countdown}/>;
@@ -63,6 +65,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
     if (!pics.length) return <div data-content-binding="occasionPictures" style={{ ...style, display: 'grid', placeItems: 'center', fontSize: '2.2cqh' }}>מעלים תמונות למועד בעורך, בלשונית "מועדים"</div>;
     return <PictureTurns pics={pics} frame={(e.width * 16) / (e.height * 9)} seconds={e.alternateSeconds ?? 20} />;
   }
+  if (e.binding === 'chanukiah') return <Chanukiah now={data.now} />;
   if(e.binding==='announcements' && !wraps(e)) return <Notices text={data.announcements ?? ''} e={e} />;
   // The day's line, too long on a day with much to say (Rosh Chodesh in Chanukah): its parts in turns.
   if(e.binding==='footer' && !wraps(e) && !e.scroll) return <Notices binding="footer" split={/ {3}· {3}/} text={data.footer ?? ''} e={e} />;
@@ -166,6 +169,52 @@ function Notices({ text, e, binding = 'announcements', split = /\n\n/ }: { text:
     );
   }
   return <FitBlock key={shown} binding={binding} text={shown} e={e} onSpill={() => (turn < 0 && notices.length > 1 ? setPaged(text) : setMoving(shown))} />;
+}
+
+/**
+ * The menorah's flames, lit by the day (chanukiah.ts): drawn over the cups of
+ * the gold menorah painted unlit in "חנוכה — חנוכיית זהב". The part's box is
+ * the strip of the picture over the cups (670-1250 x 600-720 of its
+ * 1920 x 1080), so the flames are placed in the picture's own pixels; the
+ * board and the picture are both 16:9, so nothing is stretched.
+ */
+const CANDLES_X = [684, 750, 815, 882, 1037, 1104, 1170, 1236];
+const CANDLE = { base: 716, height: 46, width: 15 };
+const SHAMASH = { x: 960, base: 689, height: 56, width: 17 };
+function Flame({ x, base, height, width, delay }: { x: number; base: number; height: number; width: number; delay: number }) {
+  const body = (h: number, w: number) => `M${x},${base - h} C${x + w * 0.62},${base - h * 0.5} ${x + w * 0.5},${base} ${x},${base} C${x - w * 0.5},${base} ${x - w * 0.62},${base - h * 0.5} ${x},${base - h} Z`;
+  return (
+    <g>
+      <ellipse cx={x} cy={base - height * 0.42} rx={height * 0.95} ry={height * 1.05} fill="url(#tv-flame-glow)" />
+      <g className="tv-flame" style={{ animationDelay: `${delay}s` }}>
+        <path d={body(height, width)} fill="url(#tv-flame-body)" />
+        <path d={body(height * 0.5, width * 0.5)} fill="#fffdf2" opacity={0.9} />
+        <ellipse cx={x} cy={base - 2} rx={width * 0.22} ry={3} fill="#5a7bd8" opacity={0.55} />
+      </g>
+    </g>
+  );
+}
+function Chanukiah({ now }: { now: Date }) {
+  const count = chanukahCandles(useHebrewDay(now).prayerDate);
+  const lit = litCandles(count);
+  return (
+    <svg data-content-binding="chanukiah" data-candles={count} viewBox="670 600 580 120" preserveAspectRatio="none" width="100%" height="100%" style={{ overflow: 'visible', display: 'block' }} aria-label={count ? `${count} נרות ושמש` : 'החנוכייה כבויה'}>
+      <defs>
+        <radialGradient id="tv-flame-glow">
+          <stop offset="0" stopColor="#ffd27a" stopOpacity="0.55" />
+          <stop offset="0.45" stopColor="#ffb84a" stopOpacity="0.2" />
+          <stop offset="1" stopColor="#ffb84a" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="tv-flame-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ff9a1f" />
+          <stop offset="0.45" stopColor="#ffd24a" />
+          <stop offset="1" stopColor="#fff6c8" />
+        </linearGradient>
+      </defs>
+      {count > 0 && <Flame x={SHAMASH.x} base={SHAMASH.base} height={SHAMASH.height} width={SHAMASH.width} delay={0.3} />}
+      {CANDLES_X.map((x, i) => lit[i] && <Flame key={x} x={x} base={CANDLE.base} height={CANDLE.height} width={CANDLE.width} delay={(i * 0.37) % 1.4} />)}
+    </svg>
+  );
 }
 
 /**

@@ -4488,3 +4488,22 @@
 .tv-next-dot { animation: tv-next-pulse 1.4s ease-in-out infinite; }
 @keyframes tv-next-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
 @media (prefers-reduced-motion: reduce) { .tv-next-dot { animation: none; } }
+
+/*
+ * The menorah's flames (elementData's Chanukiah): a slow, slight flicker,
+ * each flame at its own moment - the board stays calm, the candles alive.
+ */
+.tv-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: tv-flame 2.4s ease-in-out infinite alternate;
+}
+@keyframes tv-flame {
+  0% { transform: scale(1, 1) skewX(0deg); }
+  35% { transform: scale(0.96, 1.05) skewX(-2deg); }
+  70% { transform: scale(1.03, 0.97) skewX(1.5deg); }
+  100% { transform: scale(0.98, 1.03) skewX(-1deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-flame { animation: none; }
+}

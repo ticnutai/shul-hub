@@ -365,6 +365,29 @@ const ROOMS: Room[] = [
     ],
   },
   {
+    /*
+     * The gold menorah lit by the day (7.12.2026): the same room, its menorah
+     * painted unlit, and the flames drawn over the cups (chanukiah) - through
+     * the day the candles lit the evening before, from sunset one more.
+     */
+    id: 'hanukkahlive', name: 'חנוכה — חנוכייה לפי היום', picture: '/new-shul-assets/room-hanukkah-candles-unlit.webp', theme: 'stone',
+    ink: '#1c0a03', accent: '#7a0f0f', board: 'transparent', frame: 'transparent', heavy: true,
+    panels: [
+      { key: 'prayers', name: 'זמני תפילות', rect: [73.8, 15, 18.9, 70], binding: 'prayers', shape: 'arch', rows: 6, size: 2.8 },
+      { key: 'lessons', name: 'שיעורי תורה', rect: [7.3, 15.3, 18.8, 69.9], binding: 'lessons', shape: 'arch', rows: 4, size: 2.4 },
+      { key: 'zmanim', name: 'זמני היום', rect: [35.6, 32.8, 28.8, 21.5], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
+    ],
+    free: [
+      { key: 'title', name: 'שם בית הכנסת', rect: [37, 8.9, 26, 5.6], binding: 'title', size: 3.3 },
+      { key: 'clock', name: 'שעון חי', rect: [43, 16, 14, 8.6], binding: 'clock', size: 6, accent: true },
+      { key: 'date', name: 'תאריך עברי', rect: [38, 24.8, 24, 3.4], binding: 'date', size: 2.3 },
+      { key: 'occasion', name: 'המועד היום', rect: [38, 28.2, 24, 4.4], binding: 'occasion', size: 3, accent: true },
+      // The strip of the picture over the cups: 670-1250 x 600-720 of 1920 x 1080 (elementData's Chanukiah).
+      { key: 'candles', name: 'נרות החנוכייה', rect: [34.896, 55.556, 30.208, 11.111], binding: 'chanukiah', size: 2 },
+      { key: 'additions', name: 'בתפילה מוסיפים', rect: [42.3, 87.6, 15.4, 7.8], binding: 'seasonal', size: 1.9, accent: true, wrap: true },
+    ],
+  },
+  {
     // Chanukah's pictures: the synagogue's own, uploaded to the occasion, in turns in a great gilded frame (occasionPictures).
     id: 'hanukkahgallery', name: 'חנוכה — תמונות', picture: '/new-shul-assets/room-hanukkah-gallery.webp', theme: 'stone',
     ink: '#1c0a03', accent: '#7a0f0f', board: 'transparent', frame: 'transparent', heavy: true,
