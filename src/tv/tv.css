@@ -4712,19 +4712,10 @@
   background-position: center bottom;
   background-repeat: no-repeat;
 }
-/* A soft shade under the words, so they read on any picture; the picture still shows through. */
-.tv-signature-strip::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse 42% 85% at 50% 55%, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.12) 70%, transparent);
-}.tv-signature-strip .tv-rabbi-card { width: auto; height: 94%; position: relative; z-index: 1; }
+.tv-signature-strip .tv-rabbi-card { width: auto; height: 94%; position: relative; z-index: 1; }
+/* The strip's ground is one plain colour - the page's own (stripColour.ts): no gilding behind the words. */
 .tv-signature-strip { overflow: hidden; }
-.tv-signature-strip-bg {
-  position: absolute;
-  inset: -20%;
-  background-position: center bottom;
-  background-repeat: no-repeat;
-  filter: blur(1.4cqh) brightness(0.9);
-}
-.tv-signature-strip::before { z-index: 0; }
+.tv-signature-strip.is-light .tv-rabbi-card-words { text-shadow: 0 0 0.3cqh rgba(255, 255, 255, 0.6); }
+.tv-signature-strip.is-light .tv-signature-topic { color: #7a4f0e; }
+.tv-signature-strip.is-light .tv-rabbi-card-words .tv-signature-name { color: #2b1a0c; }
+.tv-signature-strip.is-light .tv-signature-phone { color: #3a2a18; }

@@ -1,5 +1,6 @@
 import { QRCodeSVG } from 'qrcode.react';
 import { FOOT_STRIP, SIGNATURE_LOGOS, dialLink, type TvSignature as Signature } from './signature';
+import { useFootColour } from './stripColour';
 
 /**
  * The synagogue's signature over every page of the board (signature.ts):
@@ -9,12 +10,13 @@ import { FOOT_STRIP, SIGNATURE_LOGOS, dialLink, type TvSignature as Signature } 
  * and under the reminders.
  */
 export function TvSignature({ signature: s, cardInPage = false, strip = false, backdrop = null }: { signature: Signature; cardInPage?: boolean; strip?: boolean; backdrop?: string | null }) {
+  // The strip's ground: the page's own colour, plain (stripColour.ts).
+  const ground = useFootColour(strip && !cardInPage && s.enabled ? backdrop : null);
   if (!s.enabled) return null;
+  const light = ground ? lightness(ground) > 150 : false;
   // The strip along the foot: the page above it was made shorter for it (TvBoard), so it covers nothing.
   const foot = strip && !cardInPage ? (
-    <div className="tv-signature-strip" data-testid="tv-signature-strip" style={{ height: `${FOOT_STRIP}%` }} data-backdrop={backdrop ? "page" : undefined}>
-      {/* The foot of the page's own picture, softened: its colours, not its shapes (half plaques showed through). */}
-      {backdrop && <div className="tv-signature-strip-bg" aria-hidden style={{ backgroundImage: `url("${backdrop}")`, backgroundSize: `100% ${(10000 / FOOT_STRIP).toFixed(1)}%` }} />}
+    <div className={`tv-signature-strip${light ? " is-light" : ""}`} data-testid="tv-signature-strip" data-ground={ground ?? undefined} style={{ height: `${FOOT_STRIP}%`, ...(ground ? { backgroundColor: ground } : {}) }}>
       <RabbiCard signature={s} height={FOOT_STRIP * 0.94} width={100} />
     </div>
   ) : null;
@@ -106,4 +108,10 @@ export function RabbiCard({ signature: s, height, width = 0 }: { signature?: Sig
       )}
     </div>
   );
+}
+
+/** How light a colour ("rgb(r, g, b)") is, 0-255. */
+function lightness(rgb: string): number {
+  const [r, g, b] = (rgb.match(/\d+/g) ?? ['0', '0', '0']).map(Number);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
 }
