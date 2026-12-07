@@ -30,6 +30,18 @@ test.describe("TV editor", () => {
     await expect(page.locator(".tv-frame .tv-root")).toBeVisible({ timeout: 20_000 });
   });
 
+  /**
+   * The board on a day of its own: these tests were written in the days of
+   * סליחות (September 2026), the daily page in מסכת שבת. On any other day the
+   * panel and the line they reach for are not on the board at all.
+   */
+  async function onDay(page: import("@playwright/test").Page, iso: string) {
+    await page.addInitScript((t) => { const shift = t - Date.now(); const R = Date; class D extends R { constructor(...a: any[]) { super(...(a.length ? a : [R.now() + shift]) as []); } static now() { return R.now() + shift; } } (globalThis as any).Date = D; }, Date.parse(iso));
+    await page.reload();
+    await expect(page.locator(".tv-frame .tv-root")).toBeVisible({ timeout: 20_000 });
+  }
+  const SELICHOT_DAY = "2026-09-17T10:00:00+03:00";
+
   /** The board's own root, which carries the theme variables and the board's frame. */
   const root = (page: import("@playwright/test").Page) => page.locator(".tv-frame .tv-root").first();
 
@@ -547,6 +559,7 @@ test.describe("TV editor", () => {
     await expect.poll(async () => (await panel.boundingBox())?.height ?? 0).toBe(before);
   });
   test("a whole prayer panel can be taken off the board, and the rest fill in", async ({ page }) => {
+    await onDay(page, SELICHOT_DAY);
     // The case this was built for: סליחות comes off the wall after Yom Kippur.
     await page.getByRole("tab", { name: "פריסה" }).click();
     await page.getByRole("button", { name: /לוח מלא/ }).first().click();
@@ -570,6 +583,7 @@ test.describe("TV editor", () => {
     await expectNotFrozen(page, "panel restored");
   });
   test("taking a panel off gives its height to the times, not to empty space", async ({ page }) => {
+    await onDay(page, SELICHOT_DAY);
     // What the gabbai actually saw after removing סליחות: the panel beside
     // it grew, and the times stayed bunched at the top of it in two narrow
     // columns with a third of the panel empty underneath.
@@ -742,6 +756,12 @@ test.describe("TV editor", () => {
   });
 
   test("the page being learnt is a line the gabbai can reach", async ({ page }) => {
+    // A lesson of the daily page of its own: the synagogue's real list changes, and this test is not about it.
+    await page.route("**/rest/v1/shiurim*", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ json: [{ id: "s-amud", community_id: "community-1", title: "שיעור העמוד היומי", teacher: "הרב", time_text: "16:15 · חצי שעה", active: true, schedule_type: "daily", day_of_week: null, sort_order: 1, created_at: "2026-01-01T00:00:00Z" }] })
+        : route.fallback());
+    await onDay(page, "2026-09-22T10:00:00+03:00");
     // It is computed and turns over by itself, which is exactly why it has
     // to be selectable: a line nobody can click is a line nobody can fix.
     await page.getByRole("tab", { name: "פריסה" }).click();

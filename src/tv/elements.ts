@@ -116,11 +116,11 @@ export function newElement(kind: ElementKind): BoardElement {
 /**
  * A picture a board element may show: one of the artwork that ships with the
  * site (/new-shul-assets/...), or one uploaded to the synagogue's own picture
- * storage. Never a picture written into the settings themselves (a data URL):
+ * storage - on the database's own address, or on the address of the cloud it\n * moved to (lovable.cloud): there every picture uploaded into a part was wiped\n * as the board was read, and a part with a picture of one's own stood empty.\n * Never a picture written into the settings themselves (a data URL):
  * the settings travel to every screen on every change, and a picture there
  * would make each of them megabytes. Imports upload their pictures first.
  */
-export const STORAGE_IMAGE = /^https:\/\/[a-z0-9]{20}\.supabase\.co\/storage\/v1\/object\/public\/community-media\/[\w./-]{1,300}$/;
+export const STORAGE_IMAGE = /^https:\/\/(?:[a-z0-9]{20}\.supabase\.co|[a-z0-9-]{1,80}\.lovable\.cloud)\/storage\/v1\/object\/public\/community-media\/[\w./-]{1,300}$/;
 export const safeImage = (s: unknown): boolean =>
   typeof s === 'string' && s.length < 2000 && (/^\/new-shul-assets\/[a-zA-Z0-9._-]+$/.test(s) || STORAGE_IMAGE.test(s));
 /** A box's look from the backgrounds' gallery: the same four things a background is. */

@@ -37,8 +37,8 @@ export const DEFAULT_HOME_HERO: HomeHero = {
   next: true, image: null, shade: "dark", phoneLayout: null,
 };
 
-/** A picture the strip may show: only one stored in the synagogue's own picture storage. */
-export const HERO_IMAGE = /^https:\/\/[a-z0-9]{20}\.supabase\.co\/storage\/v1\/object\/public\/community-media\/[\w./-]{1,300}$/;
+/** A picture the strip may show: only one stored in the synagogue's own picture storage (either of its addresses, as STORAGE_IMAGE). */
+export const HERO_IMAGE = /^https:\/\/(?:[a-z0-9]{20}\.supabase\.co|[a-z0-9-]{1,80}\.lovable\.cloud)\/storage\/v1\/object\/public\/community-media\/[\w./-]{1,300}$/;
 
 export const HERO_LAYOUTS: { id: HeroLayout; name: string; hint: string }[] = [
   { id: "classic", name: "רצועה מלאה", hint: "כותרת גדולה במרכז, התאריך ונץ ושקיעה מתחתיה" },

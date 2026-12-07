@@ -63,22 +63,15 @@ test("password recovery link opens the new-password form", async ({ page }) => {
 });
 
 /**
- * The flyer reaches both places it is meant to reach.
+ * The daily lesson is listed, with its time and its rabbi.
  *
- * It used to also assert the sentences inside it - the refreshments, the
- * phone number, the description of the maggid shiur. Those are the gabbai's
- * words, edited from the admin whenever something changes, and a test that
- * pins them fails on an ordinary Tuesday for no reason anyone can act on.
- * What is worth holding is the structure: the notice is published, the
- * lesson is listed, and the two agree about when and with whom.
+ * It also held the flyer of it in the announcements - the gabbai's notice,
+ * taken down since (7.12.2026: no notices at all), and a test that pins the
+ * live notices fails on an ordinary Tuesday for no reason anyone can act on.
+ * What is worth holding is the lesson itself, by what stays when the gabbai
+ * edits its wording or its day.
  */
-test("the daily lesson flyer is published in announcements and lessons", async ({ page }) => {
-  await page.goto("/community/announcements");
-  const announcement = page.locator("article").filter({ hasText: "שיעור העמוד היומי העולמי" });
-  await expect(announcement).toBeVisible();
-  await expect(announcement).toContainText("16:15");
-  await expect(announcement).toContainText("הרב יעקב טננבוים");
-
+test("the daily lesson is listed with its time and its rabbi", async ({ page }) => {
   // The lesson itself, by what stays when the gabbai edits its wording or its
   // day (it was "שיעור העמוד היומי העולמי", "בכל יום"; on the live data it is
   // now "עמוד היומי"): its name, its time and its rabbi.
