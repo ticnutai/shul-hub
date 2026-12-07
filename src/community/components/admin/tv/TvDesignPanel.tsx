@@ -341,6 +341,12 @@ function TvDesignPanelContent({ studio = false }: { studio?: boolean } = {}) {
     [scope, scopeDevice, occasionScope, pageIndex],
   );
 
+  /** What every page carries alike (the signature): changed on the board itself, whatever page, screen or occasion is in hand. */
+  const editBoard = useCallback(
+    (key: string, update: (c: TvConfig) => TvConfig) => dispatch({ type: "edit", key: `board:${key}`, update }),
+    [],
+  );
+
   // Keyboard undo/redo while the panel is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1356,7 +1362,7 @@ function TvDesignPanelContent({ studio = false }: { studio?: boolean } = {}) {
         value="content"
         className="mt-3 grid grid-cols-1 items-start gap-4 [&>*]:min-w-0 min-[1700px]:grid-cols-2"
       >
-        <ContentTab scoped={scoped} edit={edit} simulation={simulation} simulationScreens={simulationScreens} sendSimulation={sendSimulation} />
+        <ContentTab scoped={scoped} edit={edit} board={draft} editBoard={editBoard} simulation={simulation} simulationScreens={simulationScreens} sendSimulation={sendSimulation} />
       </TabsContent>
       <TabsContent
         value="tools"

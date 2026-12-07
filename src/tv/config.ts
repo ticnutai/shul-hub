@@ -1,3 +1,4 @@
+import { DEFAULT_SIGNATURE, normalizeSignature, type TvSignature } from './signature';
 import { normalizeContainers, type PartContainer } from "./containers";
 import { EMPTY_LIBRARY, normalizeLibrary, type Library } from "./library";
 import { ELEMENT_FONTS, safeImage, normalizeElements, normalizeElementLibrary, type SavedElementSet, type BoardElement, type ElementFont } from "./elements";
@@ -618,6 +619,8 @@ export interface TvConfig {
    */
   eventCombine: "one" | "separate";
   clockStyle: ClockStyle;
+  /** בס״ד, the logo and the rabbi's card on every page (signature.ts). */
+  signature: TvSignature;
   /** A frame for the whole board (BOARD_FRAMES); null - none. */
   boardFrame: BoardFrame | null;
   /** Where the board's frame stands and how big it is (boardFrame.ts). */
@@ -946,6 +949,7 @@ export const DEFAULT_TV_CONFIG: TvConfig = {
   frameLooks: {},
   backgroundTune: DEFAULT_BACKGROUND_TUNE,
   frameStyle: DEFAULT_FRAME_STYLE,
+  signature: DEFAULT_SIGNATURE,
   boardFrame: null,
   boardFrameTune: DEFAULT_BOARD_FRAME_TUNE,
   boardFrameImage: null,
@@ -1649,6 +1653,7 @@ function normalizeStored(stored: unknown): TvConfig {
         : d.boardFrame,
     boardFrameImage: typeof raw.boardFrameImage === "string" && isSafeUrl(raw.boardFrameImage) ? raw.boardFrameImage : null,
     myBoardFrames: normalizeMyBoardFrames(raw.myBoardFrames),
+    signature: normalizeSignature(raw.signature),
     titleStyle: TITLE_STYLES.includes(raw.titleStyle as TitleStyle) ? (raw.titleStyle as TitleStyle) : d.titleStyle,
     boardFrameTune: normalizeBoardFrameTune(raw.boardFrameTune),
     frame: normalizeFrame(raw.frame, d.frame),

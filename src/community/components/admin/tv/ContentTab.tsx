@@ -15,9 +15,13 @@ import { AlertsSettings, type ExampleScreen } from "./AlertsSettings";
 import type { AlertSimulation } from "./alertSimulation";
 import { Section, Stepper, SwitchRow } from "./editorParts";
 import { FileButton, useUpload } from "./Upload";
+import { SignatureSettings } from "./SignatureSettings";
 
-export function ContentTab({ scoped, edit, simulation, simulationScreens, sendSimulation }: {
+export function ContentTab({ scoped, edit, simulation, simulationScreens, sendSimulation, board, editBoard }: {
   scoped: TvConfig;
+  /** The whole board, and its own edit: for what every page carries alike (the signature). */
+  board: TvConfig;
+  editBoard: (key: string, update: (c: TvConfig) => TvConfig) => void;
   edit: (key: string, update: (c: TvConfig) => TvConfig) => void;
   /** The reminder's simulation on the preview (alertSimulation.ts). */
   simulation: AlertSimulation;
@@ -37,6 +41,14 @@ export function ContentTab({ scoped, edit, simulation, simulationScreens, sendSi
     });
   return (
     <>
+      <Section
+        id="content-signature"
+        title="בכל עמוד: בס״ד, לוגו וכרטיס הרב"
+        hint="בס״ד ולוגו של קרובים בפינה הימנית למעלה, ולמטה כרטיס: לכל נושא של יהדות, הרב, הטלפון וקוד לסריקה שמחייג אליו. בכל העמודים ובכל העיצובים של הלוח."
+      >
+        <SignatureSettings board={board} editBoard={editBoard} />
+      </Section>
+
       <Section
         id="content-slideshow"
         title="מצגת תמונות"

@@ -1,7 +1,8 @@
+import { clearForSignature, type TvSignature } from './signature';
 import { backdropUrl } from "./backdrops";
 import { STRAIGHT_SHAPES, partShapePath, shapeCorners } from './partShapes';
 import { FRAME_PICTURES, FRAME_PICTURE_PREFIX, framePictureUrl } from './framePictures';
-import { useEffect, useRef, useId, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useId, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useElementEditing } from './elementEditing';
 import {gridDelta,linkedSection} from './sectionGeometry';
 import { ElementDataProvider, BoundElement, PlainText, type ElementData } from './elementData';
@@ -93,7 +94,7 @@ export function ElementArt({ element: e }: { element: BoardElement }) {
   if (e.kind === 'ornament') return <svg viewBox="0 0 300 70" width="100%" height="100%" aria-hidden><g fill="none" stroke={e.color} strokeWidth="3"><path d="M10 40H115Q135 40 150 12Q165 40 185 40H290M25 40C55 0 110 0 105 30S65 35 83 18M275 40C245 0 190 0 195 30S235 35 217 18M115 40Q150 80 185 40"/><path d="M150 12L162 30L150 47L138 30Z"/></g></svg>;
   return <div style={{ width: '100%', height: '100%', border: `${e.kind === 'frame' ? (.6 * (e.frameWidth ?? 1)).toFixed(2) : '.15'}cqh ${e.kind === 'frame' ? 'double' : 'solid'} ${e.color}`, background: e.fill, borderRadius: e.kind==='box'&&e.archFill?'50% 50% 0 0 / 22% 22% 0 0':'1.5cqh', boxShadow: '0 .3cqh 1cqh #0002', boxSizing: 'border-box' }} />;
 }
-export function BoardElements({ elements = [], surface = false, data }: { elements?: BoardElement[]; surface?: boolean; data?: ElementData }) {
+export function BoardElements({ elements = [], surface = false, data, signature }: { elements?: BoardElement[]; surface?: boolean; data?: ElementData; signature?: TvSignature }) {
   const editor = useElementEditing();
   const api = editor?.api.current;
   const enabled = !!editor && !!api && api.elements === elements && (surface || editor.enabled);
@@ -103,7 +104,9 @@ export function BoardElements({ elements = [], surface = false, data }: { elemen
     // A changed scope, history step or editing mode invalidates an in-flight gesture.
     if (drag.current) { drag.current = null; setDraft?.(null); }
   }, [elements, enabled, setDraft]);
-  const shown = enabled && editor.draft ? editor.draft : elements;
+  // On the wall, room made for the synagogue's signature (signature.ts); while editing, every part where it really stands.
+  const cleared = useMemo(() => (signature ? clearForSignature(elements, signature) : elements), [elements, signature]);
+  const shown = enabled ? (editor.draft ?? elements) : cleared;
   // On a screen, the pieces of picture in a row painted as one (bakedParts.ts); the editor keeps them.
   const baked = useBakedParts(shown, !enabled && !surface);
   const stop = () => { drag.current = null; editor?.setDraft(null); };

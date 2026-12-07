@@ -4543,3 +4543,122 @@
 @media (prefers-reduced-motion: reduce) {
   .tv-flame, .tv-flame-lick, .tv-flame-core, .tv-flame-glow { animation: none; }
 }
+/*
+ * The synagogue's signature over every page (TvSignature, signature.ts):
+ * "בס״ד" in the top corner on the right and the logo under it; at the foot,
+ * the rabbi's card with its code to scan. Dark navy edged in gold, as the
+ * card at the foot of the synagogue's site - it reads on parchment, stone
+ * and velvet alike. Over the page, under the reminders (60, 65).
+ */
+.tv-signature {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+  direction: rtl;
+}
+.tv-signature-corner {
+  position: absolute;
+  top: 0.9cqh;
+  right: 0.9cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5cqh;
+}
+.tv-signature-bsd {
+  font-family: "Frank Ruhl Libre", "David Libre", serif;
+  font-weight: 900;
+  font-size: 2.3cqh;
+  line-height: 1;
+  color: #f6dc95;
+  padding: 0.45cqh 1cqh 0.55cqh;
+  border-radius: 0.8cqh;
+  background: linear-gradient(180deg, rgba(23, 36, 74, 0.92), rgba(12, 21, 46, 0.92));
+  border: 0.18cqh solid rgba(232, 196, 110, 0.85);
+  box-shadow: 0 0.3cqh 1cqh rgba(0, 0, 0, 0.45);
+  letter-spacing: 0.05em;
+}
+.tv-signature-logo {
+  display: block;
+  height: 8.6cqh;
+  width: auto;
+  filter: drop-shadow(0 0.35cqh 0.7cqh rgba(0, 0, 0, 0.5));
+}
+.tv-signature-card {
+  position: absolute;
+  bottom: 1cqh;
+  display: flex;
+  align-items: stretch;
+  gap: 0.9cqw;
+  padding: 0.8cqh 0.8cqw 0.8cqh 0.8cqw;
+  border-radius: 1.3cqh;
+  background: linear-gradient(160deg, rgba(31, 52, 102, 0.96), rgba(14, 26, 58, 0.96));
+  border: 0.22cqh solid rgba(232, 196, 110, 0.9);
+  box-shadow: 0 0 0 0.25cqh rgba(14, 26, 58, 0.55), 0 0.6cqh 1.8cqh rgba(0, 0, 0, 0.5);
+  color: #fff;
+}
+.tv-signature-card[data-place="left"] { left: 1cqw; }
+.tv-signature-card[data-place="right"] { right: 1cqw; }
+.tv-signature-card[data-place="center"] { left: 50%; transform: translateX(-50%); }
+.tv-signature-words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.35cqh;
+  padding: 0 0.4cqw;
+  text-align: center;
+  white-space: nowrap;
+}
+.tv-signature-topic {
+  font-size: 1.75cqh;
+  font-weight: 700;
+  color: #f3c64e;
+  line-height: 1.1;
+}
+.tv-signature-name {
+  font-family: "Frank Ruhl Libre", "David Libre", serif;
+  font-size: 2.6cqh;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #ffffff;
+}
+.tv-signature-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5cqh;
+  font-size: 2.2cqh;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #e9eefb;
+  line-height: 1.1;
+}
+.tv-signature-phone-icon {
+  width: 1.9cqh;
+  height: 1.9cqh;
+  color: #f3c64e;
+}
+.tv-signature-qr {
+  position: relative;
+  width: 8.4cqh;
+  height: 8.4cqh;
+  align-self: center;
+  padding: 0.55cqh;
+  margin-bottom: 1.6cqh;
+  background: #fff;
+  border-radius: 0.6cqh;
+  box-shadow: inset 0 0 0 0.15cqh rgba(232, 196, 110, 0.9);
+  box-sizing: content-box;
+}
+.tv-signature-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1.75cqh;
+  text-align: center;
+  font-size: 1.2cqh;
+  font-weight: 700;
+  color: #f3c64e;
+  white-space: nowrap;
+}
