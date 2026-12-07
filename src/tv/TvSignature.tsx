@@ -8,11 +8,11 @@ import { FOOT_STRIP, SIGNATURE_LOGOS, dialLink, type TvSignature as Signature } 
  * reads on parchment, on stone and on velvet alike. It stands over the page
  * and under the reminders.
  */
-export function TvSignature({ signature: s, cardInPage = false, strip = false }: { signature: Signature; cardInPage?: boolean; strip?: boolean }) {
+export function TvSignature({ signature: s, cardInPage = false, strip = false, backdrop = null }: { signature: Signature; cardInPage?: boolean; strip?: boolean; backdrop?: string | null }) {
   if (!s.enabled) return null;
   // The strip along the foot: the page above it was made shorter for it (TvBoard), so it covers nothing.
   const foot = strip && !cardInPage ? (
-    <div className="tv-signature-strip" data-testid="tv-signature-strip" style={{ height: `${FOOT_STRIP}%` }}>
+    <div className="tv-signature-strip" data-testid="tv-signature-strip" style={{ height: `${FOOT_STRIP}%`, ...(backdrop ? { backgroundImage: `url("${backdrop}")`, backgroundSize: `100% ${(10000 / FOOT_STRIP).toFixed(1)}%` } : {}) }} data-backdrop={backdrop ? "page" : undefined}>
       <RabbiCard signature={s} height={FOOT_STRIP * 0.94} width={100} />
     </div>
   ) : null;

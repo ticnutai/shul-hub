@@ -309,7 +309,7 @@ const ROOMS: Room[] = [
       { key: 'zmanim', name: 'זמני היום', rect: [36.5, 33.4, 27, 23.6], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
     ],
     free: [
-      { key: 'title', name: 'שם בית הכנסת', rect: [37, 6.6, 26, 5.6], binding: 'title', size: 3.3 },
+      { key: 'title', name: 'שם בית הכנסת', rect: [37, 7.3, 26, 5.6], binding: 'title', size: 3.3 },
       { key: 'clock', name: 'שעון חי', rect: [43, 16.3, 14, 8.8], binding: 'clock', size: 6.2, accent: true },
       { key: 'date', name: 'תאריך עברי', rect: [38, 25.2, 24, 3.6], binding: 'date', size: 2.3 },
       { key: 'occasion', name: 'המועד היום', rect: [38, 28.6, 24, 4.4], binding: 'occasion', size: 3, accent: true },
@@ -325,7 +325,7 @@ const ROOMS: Room[] = [
       { key: 'zmanim', name: 'זמני היום', rect: [36.5, 34.6, 27, 28.2], binding: 'zmanim', shape: 'rounded', rows: 5, size: 2.6, align: 'center' },
     ],
     free: [
-      { key: 'title', name: 'שם בית הכנסת', rect: [37.5, 8.6, 25, 5.4], binding: 'title', size: 3.3 },
+      { key: 'title', name: 'שם בית הכנסת', rect: [37.5, 9.3, 25, 5.4], binding: 'title', size: 3.3 },
       { key: 'clock', name: 'שעון חי', rect: [43, 17.5, 14, 8.8], binding: 'clock', size: 6.2, accent: true },
       { key: 'date', name: 'תאריך עברי', rect: [38, 26.5, 24, 3.6], binding: 'date', size: 2.3 },
       { key: 'occasion', name: 'המועד היום', rect: [38, 30, 24, 4.4], binding: 'occasion', size: 3, accent: true },
@@ -341,7 +341,7 @@ const ROOMS: Room[] = [
       { key: 'zmanim', name: 'זמני היום', rect: [36.5, 36.4, 27, 22.6], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
     ],
     free: [
-      { key: 'title', name: 'שם בית הכנסת', rect: [36, 13, 28, 5.6], binding: 'title', size: 3.3 },
+      { key: 'title', name: 'שם בית הכנסת', rect: [36, 13.7, 28, 5.6], binding: 'title', size: 3.3 },
       { key: 'clock', name: 'שעון חי', rect: [43, 20.8, 14, 7.6], binding: 'clock', size: 5.6, accent: true },
       { key: 'date', name: 'תאריך עברי', rect: [38, 28.5, 24, 3.4], binding: 'date', size: 2.2 },
       { key: 'occasion', name: 'המועד היום', rect: [38, 31.9, 24, 4.4], binding: 'occasion', size: 2.9, accent: true },
@@ -357,7 +357,7 @@ const ROOMS: Room[] = [
       { key: 'zmanim', name: 'זמני היום', rect: [35.6, 32.8, 28.8, 25], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
     ],
     free: [
-      { key: 'title', name: 'שם בית הכנסת', rect: [37, 8.9, 26, 5.6], binding: 'title', size: 3.3 },
+      { key: 'title', name: 'שם בית הכנסת', rect: [37, 9.6, 26, 5.6], binding: 'title', size: 3.3 },
       { key: 'clock', name: 'שעון חי', rect: [43, 16, 14, 8.6], binding: 'clock', size: 6, accent: true },
       { key: 'date', name: 'תאריך עברי', rect: [38, 24.8, 24, 3.4], binding: 'date', size: 2.3 },
       { key: 'occasion', name: 'המועד היום', rect: [38, 28.2, 24, 4.4], binding: 'occasion', size: 3, accent: true },
@@ -378,7 +378,7 @@ const ROOMS: Room[] = [
       { key: 'zmanim', name: 'זמני היום', rect: [35.6, 32.8, 28.8, 21.5], binding: 'zmanim', shape: 'rounded', rows: 4, size: 2.6, align: 'center' },
     ],
     free: [
-      { key: 'title', name: 'שם בית הכנסת', rect: [37, 8.9, 26, 5.6], binding: 'title', size: 3.3 },
+      { key: 'title', name: 'שם בית הכנסת', rect: [37, 9.6, 26, 5.6], binding: 'title', size: 3.3 },
       { key: 'clock', name: 'שעון חי', rect: [43, 16, 14, 8.6], binding: 'clock', size: 6, accent: true },
       { key: 'date', name: 'תאריך עברי', rect: [38, 24.8, 24, 3.4], binding: 'date', size: 2.3 },
       { key: 'occasion', name: 'המועד היום', rect: [38, 28.2, 24, 4.4], binding: 'occasion', size: 3, accent: true },

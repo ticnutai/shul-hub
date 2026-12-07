@@ -11,8 +11,8 @@ export type SignatureCardPlace = 'left' | 'right' | 'center' | 'strip';
 
 /**
  * The strip along the foot of every page, in percents of the board's height:
- * the page above it drawn a little shorter - its frames lifted and made
- * smaller, its letters as they were - so the rabbi's card always has its place
+ * the page above it drawn a little shorter, as one - its frames lifted and
+ * made smaller with their words - so the rabbi's card always has its place
  * and covers nothing (the gabbai, 7.12.2026: "lift it all, the frames a little
  * smaller, so everything fits, in every kit").
  */

@@ -151,8 +151,9 @@ export function BoardElements({ elements = [], surface = false, data, signature,
   };
   return <ElementDataProvider value={data}><div ref={boardRef} data-testid="board-elements" data-free-edit={enabled ? 'true' : undefined}
     tabIndex={enabled ? 0 : undefined} aria-label={enabled ? 'עריכת חלקים על הלוח' : undefined}
-    // On the wall, a strip kept at the foot for the signature's card (TvSignature): the parts drawn a little shorter above it, their letters as they were.
-    style={{ position: 'absolute', left: 0, right: 0, top: 0, height: !enabled && foot ? `${100 - foot}%` : '100%', pointerEvents: surface ? 'auto' : 'none', zIndex: 15, outline: 'none' }}
+    // On the wall, a strip kept at the foot for the signature's card (TvSignature): the whole page drawn a little shorter above it, as one -
+    // the letters with their frames, so every word stays where its painted frame is (its letters outgrew a shortened frame, 7.12.2026).
+    style={{ position: 'absolute', inset: 0, ...(!enabled && foot ? { transform: `scaleY(${(100 - foot) / 100})`, transformOrigin: 'top center' } : {}), pointerEvents: surface ? 'auto' : 'none', zIndex: 15, outline: 'none' }}
     onClick={enabled ? e => { if (!e.altKey) e.stopPropagation(); } : undefined}
     onDoubleClick={enabled ? ev => {
       ev.stopPropagation();

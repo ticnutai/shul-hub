@@ -4707,19 +4707,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, #1d3266 0%, #10204a 55%, #0a1534 100%);
-  border-top: 0.32cqh solid #d9b765;
-  box-shadow: 0 -0.15cqh 0 #6b4a12, 0 -0.5cqh 1.4cqh rgba(0, 0, 0, 0.45);
+  /* The page's own picture, its foot (TvBoard's stripBackdrop); a board without one, its own background colour. */
+  background-color: var(--tv-bg-a);
+  background-position: center bottom;
+  background-repeat: no-repeat;
 }
-.tv-signature-strip::before,
-.tv-signature-strip::after {
+/* A soft shade under the words, so they read on any picture; the picture still shows through. */
+.tv-signature-strip::before {
   content: "";
   position: absolute;
-  top: 50%;
-  width: 22%;
-  height: 0.18cqh;
-  background: linear-gradient(90deg, transparent, rgba(217, 183, 101, 0.75), transparent);
-}
-.tv-signature-strip::before { right: 3%; }
-.tv-signature-strip::after { left: 3%; }
-.tv-signature-strip .tv-rabbi-card { width: auto; height: 94%; position: relative; z-index: 1; }
+  inset: 0;
+  background: radial-gradient(ellipse 42% 85% at 50% 55%, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.12) 70%, transparent);
+}.tv-signature-strip .tv-rabbi-card { width: auto; height: 94%; position: relative; z-index: 1; }

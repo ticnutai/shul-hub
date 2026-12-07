@@ -1,3 +1,4 @@
+import { isBackdrop } from "./containerParts";
 import { TvSignature } from "./TvSignature";
 import { FOOT_STRIP } from "./signature";
 import { BoardElements } from "./BoardElements";
@@ -250,6 +251,12 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
   const cardInPage = useMemo(() => config.elements.some((e) => e.binding === "rabbiCard" && !e.hidden), [config.elements]);
   // The card in a strip along the foot: the parts of the page drawn a little shorter above it (signature.ts FOOT_STRIP).
   const strip = composition && !cardInPage && config.signature.enabled && config.signature.card && config.signature.cardPlace === "strip";
+  // The strip wears the page's own picture - its foot, as it is painted - not a colour of its own (the gabbai, 7.12.2026).
+  const stripBackdrop = useMemo(() => {
+    if (!strip) return null;
+    const wall = config.elements.find((e) => isBackdrop(e) && !e.hidden && e.image);
+    return wall?.image ?? backdropUrl(config.backgroundImage) ?? null;
+  }, [strip, config.elements, config.backgroundImage]);
   const signature = useMemo(
     () => (cardInPage || strip ? { ...config.signature, card: false } : config.signature),
     [cardInPage, strip, config.signature],
@@ -477,7 +484,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
         )}
 
         {/* בס״ד, the logo and the rabbi's card: on every page, over whatever it is (signature.ts). */}
-        <TvSignature signature={config.signature} cardInPage={cardInPage} strip={strip} />
+        <TvSignature signature={config.signature} cardInPage={cardInPage} strip={strip} backdrop={stripBackdrop} />
 
         {pauseChip && <div className="tv-paused">{pauseChip === "paused" ? "⏸ מושהה" : "▶ ממשיך"}</div>}
         {overlay}
