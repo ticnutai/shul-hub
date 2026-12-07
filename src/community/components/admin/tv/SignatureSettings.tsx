@@ -7,7 +7,7 @@
  */
 import { Input } from "@/components/ui/input";
 import type { TvConfig } from "@/tv/config";
-import { KAROVIM_LOGO, type SignatureCardPlace, type TvSignature } from "@/tv/signature";
+import { SIGNATURE_LOGOS, type SignatureCardPlace, type TvSignature } from "@/tv/signature";
 import { Segments, SwitchRow } from "./editorParts";
 
 const PLACES: ReadonlyArray<{ id: SignatureCardPlace; name: string }> = [
@@ -26,8 +26,16 @@ export function SignatureSettings({ board, editBoard }: { board: TvConfig; editB
         <>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <SwitchRow label='בס"ד למעלה' checked={s.bsd} onChange={(on) => set("bsd", { bsd: on })} />
-            <SwitchRow label="הלוגו של קרובים מימין למעלה" checked={Boolean(s.logo)} onChange={(on) => set("logo", { logo: on ? KAROVIM_LOGO : null })} />
             <SwitchRow label="כרטיס הרב למטה, עם קוד לסריקה" checked={s.card} onChange={(on) => set("card", { card: on })} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>הלוגו מתחת לבס״ד:</span>
+            <Segments
+              label="הלוגו מתחת לבס״ד"
+              value={s.logo ?? "none"}
+              options={[...SIGNATURE_LOGOS.map((l) => ({ id: l.url as string, name: l.name })), { id: "none", name: "בלי לוגו" }]}
+              onChange={(v) => set("logo", { logo: v === "none" ? null : v })}
+            />
           </div>
           {s.card && (
             <div className="grid gap-2 sm:grid-cols-3">

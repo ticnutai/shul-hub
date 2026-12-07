@@ -25,11 +25,19 @@ export interface TvSignature {
 }
 
 export const KAROVIM_LOGO = '/karovim-logo-v2.png';
+/** The logo of אפי קפיטל, its letters in gold to read on velvet, wood and stone (the gabbai, 7.12.2026: "אפי קפיטל, not קרובים"). */
+export const AFI_CAPITAL_LOGO = '/new-shul-assets/afi-capital-logo-gold.png';
+
+/** The logos the corner can carry. */
+export const SIGNATURE_LOGOS = [
+  { url: AFI_CAPITAL_LOGO, name: 'אפי קפיטל' },
+  { url: KAROVIM_LOGO, name: 'קרובים' },
+] as const;
 
 export const DEFAULT_SIGNATURE: TvSignature = {
   enabled: false,
   bsd: true,
-  logo: KAROVIM_LOGO,
+  logo: AFI_CAPITAL_LOGO,
   card: true,
   topic: 'לכל נושא של יהדות',
   name: 'הרב חיים אושרי',
@@ -66,7 +74,7 @@ type Zone = readonly [number, number, number, number];
 export function signatureZones(s: TvSignature): Zone[] {
   if (!s.enabled) return [];
   const zones: Zone[] = [];
-  if (s.bsd || s.logo) zones.push(s.logo ? [90, 0, 10, 14.5] : [94, 0, 6, 5.5]);
+  if (s.bsd || s.logo) zones.push(s.logo ? [87.5, 0, 12.5, 13] : [94, 0, 6, 5.5]);
   if (s.card && (s.name || s.phone)) {
     const w = 19;
     const x = s.cardPlace === 'right' ? 100 - w : s.cardPlace === 'center' ? 50 - w / 2 : 0;
@@ -76,7 +84,7 @@ export function signatureZones(s: TvSignature): Zone[] {
 }
 
 /** The parts of a board the signature might stand on: its words and its small pictures (a logo), never the painted background or a container's board and frame. */
-interface Placed { kind: string; x: number; y: number; width: number; height: number; hidden?: boolean; name: string }
+interface Placed { kind: string; x: number; y: number; width: number; height: number; hidden?: boolean; name: string; binding?: string }
 const meets = (e: Placed, [zx, zy, zw, zh]: Zone) => e.x < zx + zw && e.x + e.width > zx && e.y < zy + zh && e.y + e.height > zy;
 
 /**
@@ -96,6 +104,8 @@ export function clearForSignature<T extends Placed>(elements: T[], s: TvSignatur
       if (!meets(out, z)) continue;
       const [zx, , zw] = z;
       const zr = zx + zw;
+      // The board's own logos where the signature's logo stands: it takes their place, not one more beside it.
+      if (out.binding === 'logos' && s.logo && z[1] === 0) return { ...out, hidden: true };
       if (out.kind === 'text') {
         const centred = Math.abs(out.x + out.width / 2 - 50) < 3;
         const left = out.x + out.width;

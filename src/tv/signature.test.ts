@@ -3,14 +3,14 @@ import { clearForSignature, dialLink, normalizeSignature, signatureZones } from 
 import { DEFAULT_TV_CONFIG, normalizeTvConfig } from "./config";
 
 const on = normalizeSignature({ enabled: true });
-const text = (id: string, x: number, y: number, width: number, height: number) => ({ id, kind: "text", name: id, x, y, width, height });
+const text = (id: string, x: number, y: number, width: number, height: number): { id: string; kind: string; name: string; x: number; y: number; width: number; height: number; hidden?: boolean; binding?: string } => ({ id, kind: "text", name: id, x, y, width, height });
 
 describe("the synagogue's signature on every page", () => {
   it("is off on a board that did not ask for it; on, the rabbi of קרובים and his phone", () => {
     expect(DEFAULT_TV_CONFIG.signature.enabled).toBe(false);
     expect(normalizeTvConfig({}).signature.enabled).toBe(false);
-    expect(on).toMatchObject({ enabled: true, bsd: true, logo: "/karovim-logo-v2.png", card: true, topic: "לכל נושא של יהדות", name: "הרב חיים אושרי", phone: "054-647-3461", cardPlace: "left" });
-    expect(normalizeTvConfig({ signature: { enabled: true, logo: "javascript:x", cardPlace: "up" } }).signature).toMatchObject({ logo: "/karovim-logo-v2.png", cardPlace: "left" });
+    expect(on).toMatchObject({ enabled: true, bsd: true, logo: "/new-shul-assets/afi-capital-logo-gold.png", card: true, topic: "לכל נושא של יהדות", name: "הרב חיים אושרי", phone: "054-647-3461", cardPlace: "left" });
+    expect(normalizeTvConfig({ signature: { enabled: true, logo: "javascript:x", cardPlace: "up" } }).signature).toMatchObject({ logo: "/new-shul-assets/afi-capital-logo-gold.png", cardPlace: "left" });
     expect(normalizeSignature({ enabled: true, logo: null }).logo).toBeNull();
   });
 
@@ -21,7 +21,7 @@ describe("the synagogue's signature on every page", () => {
   });
 
   it("stands in the top corner on the right and at the foot on the left", () => {
-    expect(signatureZones(on)).toEqual([[90, 0, 10, 14.5], [0, 85.5, 19, 14.5]]);
+    expect(signatureZones(on)).toEqual([[87.5, 0, 12.5, 13], [0, 85.5, 19, 14.5]]);
     expect(signatureZones({ ...on, enabled: false })).toEqual([]);
   });
 
@@ -37,9 +37,16 @@ describe("the synagogue's signature on every page", () => {
     );
     expect(line.x).toBeCloseTo(19.6);
     expect(line.x + line.width).toBeCloseTo(80.4);
-    expect(logo.x).toBeCloseTo(81.4);
+    expect(logo.x).toBeCloseTo(78.9);
     expect(prayers).toMatchObject({ x: 70, width: 25 });
     expect(wall).toMatchObject({ x: 0, width: 100 });
+  });
+
+  it("the board's own logos in the corner give way to the signature's logo, not one more beside it", () => {
+    const [own] = clearForSignature([{ ...text("own", 86, 2, 12, 7), binding: "logos" }], on);
+    expect(own.hidden).toBe(true);
+    const [kept] = clearForSignature([{ ...text("own", 86, 2, 12, 7), binding: "logos" }], { ...on, logo: null });
+    expect(kept.hidden).toBeUndefined();
   });
 
   it("a line on one side shrinks from that side alone; nothing moves when the signature is off", () => {

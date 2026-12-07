@@ -1,5 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react';
-import { dialLink, type TvSignature as Signature } from './signature';
+import { SIGNATURE_LOGOS, dialLink, type TvSignature as Signature } from './signature';
 
 /**
  * The synagogue's signature over every page of the board (signature.ts):
@@ -16,7 +16,7 @@ export function TvSignature({ signature: s }: { signature: Signature }) {
       {(s.bsd || s.logo) && (
         <div className="tv-signature-corner">
           {s.bsd && <span className="tv-signature-bsd" data-testid="tv-signature-bsd">בס״ד</span>}
-          {s.logo && <img className="tv-signature-logo" data-testid="tv-signature-logo" src={s.logo} alt="קרובים" decoding="async" />}
+          {s.logo && <img className="tv-signature-logo" data-testid="tv-signature-logo" src={s.logo} alt={SIGNATURE_LOGOS.find((l) => l.url === s.logo)?.name ?? "לוגו"} decoding="async" />}
         </div>
       )}
       {s.card && (s.name || s.phone) && (

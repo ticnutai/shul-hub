@@ -4568,26 +4568,26 @@
   align-items: flex-start;
   gap: 1.3cqh;
 }
+/* Gold letters alone, no plaque (the gabbai, 7.12.2026); a dark edge under them so they read on parchment too. */
 .tv-signature-bsd {
   font-family: "Frank Ruhl Libre", "David Libre", serif;
   font-weight: 900;
-  font-size: 2.3cqh;
+  font-size: 2.7cqh;
   line-height: 1;
-  color: #f6dc95;
-  padding: 0.45cqh 1cqh 0.55cqh;
-  border-radius: 0.8cqh;
-  background: linear-gradient(180deg, rgba(23, 36, 74, 0.92), rgba(12, 21, 46, 0.92));
-  border: 0.18cqh solid rgba(232, 196, 110, 0.85);
-  box-shadow: 0 0.3cqh 1cqh rgba(0, 0, 0, 0.45);
-  letter-spacing: 0.05em;
+  padding-inline-end: 0.2cqw;
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, #fbe7a8 0%, #e9c46a 55%, #b9862f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 0.14cqh rgba(34, 18, 6, 1)) drop-shadow(0 0 0.14cqh rgba(34, 18, 6, 1)) drop-shadow(0 0.25cqh 0.45cqh rgba(0, 0, 0, 0.6));
 }
 .tv-signature-logo {
   display: block;
-  height: 8.6cqh;
+  height: 7.2cqh;
   width: auto;
-  filter: drop-shadow(0 0.35cqh 0.7cqh rgba(0, 0, 0, 0.5));
-}
-.tv-signature-card {
+  filter: drop-shadow(0 0.3cqh 0.6cqh rgba(0, 0, 0, 0.55));
+}.tv-signature-card {
   position: absolute;
   bottom: 1cqh;
   display: flex;

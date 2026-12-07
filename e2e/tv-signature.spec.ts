@@ -20,7 +20,7 @@ test("the signature turned on in the editor: on the preview, and saved on the bo
   await expect(page.getByTestId("tv-signature")).toHaveCount(0);
   await settings.getByRole("switch", { name: "חתימה בכל עמוד" }).click();
   await expect(page.getByTestId("tv-signature-bsd").first()).toHaveText("בס״ד");
-  await expect(page.getByTestId("tv-signature-logo").first()).toHaveAttribute("src", "/karovim-logo-v2.png");
+  await expect(page.getByTestId("tv-signature-logo").first()).toHaveAttribute("src", "/new-shul-assets/afi-capital-logo-gold.png");
   await expect(page.getByTestId("tv-signature-card").first()).toContainText("הרב חיים אושרי");
   await expect(page.getByTestId("tv-signature-qr").first()).toHaveAttribute("data-dial", "tel:+972546473461");
   await settings.getByRole("radio", { name: "מימין" }).click();
