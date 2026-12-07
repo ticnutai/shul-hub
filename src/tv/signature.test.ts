@@ -14,6 +14,14 @@ describe("the synagogue's signature on every page", () => {
     expect(normalizeSignature({ enabled: true, logo: null }).logo).toBeNull();
   });
 
+  it("in a strip along the foot, the card makes no room on the page: the page itself is drawn shorter above it", () => {
+    const strip = normalizeSignature({ enabled: true, cardPlace: "strip" });
+    expect(strip.cardPlace).toBe("strip");
+    expect(signatureZones(strip)).toEqual([[87.5, 0, 12.5, 13]]);
+    const [line] = clearForSignature([text("line", 10, 92, 80, 5)], strip);
+    expect(line).toMatchObject({ x: 10, width: 80 });
+  });
+
   it("the code to scan dials the number in full", () => {
     expect(dialLink("054-647-3461")).toBe("tel:+972546473461");
     expect(dialLink("+972 54 647 3461")).toBe("tel:+972546473461");

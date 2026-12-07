@@ -4694,3 +4694,32 @@
   border-radius: 0.45cqh;
   box-shadow: 0 0 0 0.16cqh #d9b765, 0 0.3cqh 0.8cqh rgba(0, 0, 0, 0.5);
 }
+/*
+ * The strip along the foot of every page (signature.ts FOOT_STRIP): the
+ * rabbi's card on one line with its code to scan, on navy edged in gold, the
+ * page drawn a little shorter above it so it covers nothing.
+ */
+.tv-signature-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #1d3266 0%, #10204a 55%, #0a1534 100%);
+  border-top: 0.32cqh solid #d9b765;
+  box-shadow: 0 -0.15cqh 0 #6b4a12, 0 -0.5cqh 1.4cqh rgba(0, 0, 0, 0.45);
+}
+.tv-signature-strip::before,
+.tv-signature-strip::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 22%;
+  height: 0.18cqh;
+  background: linear-gradient(90deg, transparent, rgba(217, 183, 101, 0.75), transparent);
+}
+.tv-signature-strip::before { right: 3%; }
+.tv-signature-strip::after { left: 3%; }
+.tv-signature-strip .tv-rabbi-card { width: auto; height: 94%; position: relative; z-index: 1; }

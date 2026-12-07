@@ -7,7 +7,16 @@
  * (TvSignature), so a page, an occasion's kit or a picture page all carry it.
  * Off unless a board turns it on.
  */
-export type SignatureCardPlace = 'left' | 'right' | 'center';
+export type SignatureCardPlace = 'left' | 'right' | 'center' | 'strip';
+
+/**
+ * The strip along the foot of every page, in percents of the board's height:
+ * the page above it drawn a little shorter - its frames lifted and made
+ * smaller, its letters as they were - so the rabbi's card always has its place
+ * and covers nothing (the gabbai, 7.12.2026: "lift it all, the frames a little
+ * smaller, so everything fits, in every kit").
+ */
+export const FOOT_STRIP = 9;
 
 export interface TvSignature {
   enabled: boolean;
@@ -61,7 +70,7 @@ export function normalizeSignature(raw: unknown): TvSignature {
     topic: text(r.topic, d.topic, 40),
     name: text(r.name, d.name, 40),
     phone: text(r.phone, d.phone, 20).replace(/[^\d+\- ]/g, ''),
-    cardPlace: r.cardPlace === 'right' || r.cardPlace === 'center' ? r.cardPlace : 'left',
+    cardPlace: r.cardPlace === 'right' || r.cardPlace === 'center' || r.cardPlace === 'strip' ? r.cardPlace : 'left',
   };
 }
 
@@ -75,7 +84,7 @@ export function signatureZones(s: TvSignature): Zone[] {
   if (!s.enabled) return [];
   const zones: Zone[] = [];
   if (s.bsd || s.logo) zones.push(s.logo ? [87.5, 0, 12.5, 13] : [94, 0, 6, 5.5]);
-  if (s.card && (s.name || s.phone)) {
+  if (s.card && (s.name || s.phone) && s.cardPlace !== 'strip') {
     const w = 19;
     const x = s.cardPlace === 'right' ? 100 - w : s.cardPlace === 'center' ? 50 - w / 2 : 0;
     zones.push([x, 85.5, w, 14.5]);

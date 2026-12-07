@@ -1,4 +1,5 @@
 import { TvSignature } from "./TvSignature";
+import { FOOT_STRIP } from "./signature";
 import { BoardElements } from "./BoardElements";
 import { elementData } from "./elementContent";
 import { HolyEndMinutesContext } from "./holyEnd";
@@ -246,9 +247,12 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
   const alertVars = useMemo(() => alertLookVars(config.alerts.look), [config.alerts.look]);
 
   // A page with a place of its own for the rabbi's card (rabbiCard) carries no floating card, and makes no room for one.
+  const cardInPage = useMemo(() => config.elements.some((e) => e.binding === "rabbiCard" && !e.hidden), [config.elements]);
+  // The card in a strip along the foot: the parts of the page drawn a little shorter above it (signature.ts FOOT_STRIP).
+  const strip = composition && !cardInPage && config.signature.enabled && config.signature.card && config.signature.cardPlace === "strip";
   const signature = useMemo(
-    () => (config.elements.some((e) => e.binding === "rabbiCard" && !e.hidden) ? { ...config.signature, card: false } : config.signature),
-    [config.elements, config.signature],
+    () => (cardInPage || strip ? { ...config.signature, card: false } : config.signature),
+    [cardInPage, strip, config.signature],
   );
 
   return (
@@ -306,7 +310,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
         {/* Only a board with free elements draws them, or works out their content:
             the zmanim, parasha and daf of every element would otherwise be
             recomputed on each tick of a box that has none. */}
-        {config.elements.length > 0 && (config.screenLayout !== 'composition' || composition) && <BoardElements elements={config.elements} signature={signature} data={elementData(screenSlides, now, {config, name:data.settings?.name ?? 'בית הכנסת', zmanim, zmanimOn, endMinutes})} />}
+        {config.elements.length > 0 && (config.screenLayout !== 'composition' || composition) && <BoardElements elements={config.elements} signature={signature} foot={strip ? FOOT_STRIP : 0} data={elementData(screenSlides, now, {config, name:data.settings?.name ?? 'בית הכנסת', zmanim, zmanimOn, endMinutes})} />}
         {!ownHeader && (bars.header || bars.clock || (bars.logo && config.logos.length > 0)) && (
           <TvHeader
             settings={data.settings}
@@ -473,7 +477,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
         )}
 
         {/* בס״ד, the logo and the rabbi's card: on every page, over whatever it is (signature.ts). */}
-        <TvSignature signature={signature} />
+        <TvSignature signature={config.signature} cardInPage={cardInPage} strip={strip} />
 
         {pauseChip && <div className="tv-paused">{pauseChip === "paused" ? "⏸ מושהה" : "▶ ממשיך"}</div>}
         {overlay}

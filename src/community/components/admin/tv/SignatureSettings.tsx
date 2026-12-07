@@ -11,6 +11,7 @@ import { SIGNATURE_LOGOS, type SignatureCardPlace, type TvSignature } from "@/tv
 import { Segments, SwitchRow } from "./editorParts";
 
 const PLACES: ReadonlyArray<{ id: SignatureCardPlace; name: string }> = [
+  { id: "strip", name: "פס בתחתית, העמוד מתקצר מעליו" },
   { id: "left", name: "משמאל" },
   { id: "center", name: "באמצע" },
   { id: "right", name: "מימין" },

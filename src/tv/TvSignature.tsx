@@ -1,5 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react';
-import { SIGNATURE_LOGOS, dialLink, type TvSignature as Signature } from './signature';
+import { FOOT_STRIP, SIGNATURE_LOGOS, dialLink, type TvSignature as Signature } from './signature';
 
 /**
  * The synagogue's signature over every page of the board (signature.ts):
@@ -8,13 +8,21 @@ import { SIGNATURE_LOGOS, dialLink, type TvSignature as Signature } from './sign
  * reads on parchment, on stone and on velvet alike. It stands over the page
  * and under the reminders.
  */
-export function TvSignature({ signature: s, cardInPage = false }: { signature: Signature; cardInPage?: boolean }) {
+export function TvSignature({ signature: s, cardInPage = false, strip = false }: { signature: Signature; cardInPage?: boolean; strip?: boolean }) {
   if (!s.enabled) return null;
+  // The strip along the foot: the page above it was made shorter for it (TvBoard), so it covers nothing.
+  const foot = strip && !cardInPage ? (
+    <div className="tv-signature-strip" data-testid="tv-signature-strip" style={{ height: `${FOOT_STRIP}%` }}>
+      <RabbiCard signature={s} height={FOOT_STRIP * 0.94} width={100} />
+    </div>
+  ) : null;
+  if (strip) s = { ...s, card: false };
   // The page has a place of its own for the card (RabbiCard): not one more floating over it.
   if (cardInPage) s = { ...s, card: false };
   const dial = s.card ? dialLink(s.phone) : null;
   return (
     <div className="tv-signature" data-testid="tv-signature">
+      {foot}
       {(s.bsd || s.logo) && (
         <div className="tv-signature-corner">
           {s.bsd && <span className="tv-signature-bsd" data-testid="tv-signature-bsd">בס״ד</span>}

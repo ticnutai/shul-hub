@@ -94,7 +94,7 @@ export function ElementArt({ element: e }: { element: BoardElement }) {
   if (e.kind === 'ornament') return <svg viewBox="0 0 300 70" width="100%" height="100%" aria-hidden><g fill="none" stroke={e.color} strokeWidth="3"><path d="M10 40H115Q135 40 150 12Q165 40 185 40H290M25 40C55 0 110 0 105 30S65 35 83 18M275 40C245 0 190 0 195 30S235 35 217 18M115 40Q150 80 185 40"/><path d="M150 12L162 30L150 47L138 30Z"/></g></svg>;
   return <div style={{ width: '100%', height: '100%', border: `${e.kind === 'frame' ? (.6 * (e.frameWidth ?? 1)).toFixed(2) : '.15'}cqh ${e.kind === 'frame' ? 'double' : 'solid'} ${e.color}`, background: e.fill, borderRadius: e.kind==='box'&&e.archFill?'50% 50% 0 0 / 22% 22% 0 0':'1.5cqh', boxShadow: '0 .3cqh 1cqh #0002', boxSizing: 'border-box' }} />;
 }
-export function BoardElements({ elements = [], surface = false, data, signature }: { elements?: BoardElement[]; surface?: boolean; data?: ElementData; signature?: TvSignature }) {
+export function BoardElements({ elements = [], surface = false, data, signature, foot = 0 }: { elements?: BoardElement[]; surface?: boolean; data?: ElementData; signature?: TvSignature; foot?: number }) {
   const editor = useElementEditing();
   const api = editor?.api.current;
   const enabled = !!editor && !!api && api.elements === elements && (surface || editor.enabled);
@@ -151,7 +151,8 @@ export function BoardElements({ elements = [], surface = false, data, signature 
   };
   return <ElementDataProvider value={data}><div ref={boardRef} data-testid="board-elements" data-free-edit={enabled ? 'true' : undefined}
     tabIndex={enabled ? 0 : undefined} aria-label={enabled ? 'עריכת חלקים על הלוח' : undefined}
-    style={{ position: 'absolute', inset: 0, pointerEvents: surface ? 'auto' : 'none', zIndex: 15, outline: 'none' }}
+    // On the wall, a strip kept at the foot for the signature's card (TvSignature): the parts drawn a little shorter above it, their letters as they were.
+    style={{ position: 'absolute', left: 0, right: 0, top: 0, height: !enabled && foot ? `${100 - foot}%` : '100%', pointerEvents: surface ? 'auto' : 'none', zIndex: 15, outline: 'none' }}
     onClick={enabled ? e => { if (!e.altKey) e.stopPropagation(); } : undefined}
     onDoubleClick={enabled ? ev => {
       ev.stopPropagation();
