@@ -13,6 +13,22 @@ import { noteServerTime } from "./clock";
 const URL_BASE = import.meta.env.VITE_SUPABASE_URL as string;
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
 
+/**
+ * The app is told who this box is to the server, so that it can ask for the
+ * commands meant for the box itself (the app's BoxShell, from 1.48): those
+ * are run by the app, not by this page - a page that is hidden or paused
+ * hears nothing, and no page can wake a box. Nothing happens on a box where
+ * that was not turned on, in a browser, or with an older app.
+ */
+function linkBoxToApp(id: string, secret: string): void {
+  try {
+    const native = (window as { ShulTvNative?: { linkBox?: (json: string) => boolean } }).ShulTvNative;
+    native?.linkBox?.(JSON.stringify({ url: URL_BASE, key: KEY, id, secret }));
+  } catch {
+    /* no app here */
+  }
+}
+
 const IDENTITY_KEY = "shul-tv-device";
 const QUEUE_KEY = "shul-tv-event-queue";
 const LAST_BEAT_KEY = "shul-tv-last-beat";
@@ -303,6 +319,8 @@ export class DeviceLink {
     const me = identity();
     this.id = me.id;
     this.secret = me.secret;
+    // The app itself asks the server for commands meant for the box (the app's BoxShell): told who the box is.
+    linkBoxToApp(me.id, me.secret);
     this.status = { id: me.id, approved: false, name: "", pairingCode: null, online: false, outageReason: null };
   }
 

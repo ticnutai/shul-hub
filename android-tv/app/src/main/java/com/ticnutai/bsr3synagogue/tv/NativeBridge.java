@@ -80,6 +80,13 @@ final class NativeBridge {
         }
     }
 
+    /** Who this box is to the server ({url, key, id, secret}), for the commands meant for the box itself (BoxShell). */
+    @JavascriptInterface
+    public boolean linkBox(String json) {
+        BoxShell.link(activity, json);
+        return true;
+    }
+
     /** What the page read from the server, kept on the box for a day with no internet (OfflineStore). */
     @JavascriptInterface
     public boolean putData(String key, String value) {

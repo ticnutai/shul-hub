@@ -129,6 +129,8 @@ public class BoardGuard extends Service {
         @Override
         public void run() {
             try {
+                // Commands for the box itself, from anywhere - whether the board is in front or not (BoxShell).
+                BoxShell.tick(BoardGuard.this);
                 look();
             } catch (Exception e) {
                 Log.w(TAG, "Guard tick failed: " + e.getMessage());

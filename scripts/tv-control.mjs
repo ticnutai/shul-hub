@@ -32,7 +32,8 @@
  *   node scripts/tv-control.mjs kiosk                  the board is the home screen: nothing else on the TV (needs app 1.42+)
  *   node scripts/tv-control.mjs unkiosk                the TV's own home screen back, and the apps kiosk switched off
  *   node scripts/tv-control.mjs lock                   (part of kiosk) every other app on the box switched off
- *   node scripts/tv-control.mjs pause [minutes]        the guard that brings the board back lets the box be (default 30; 0 ends it)
+ *   node scripts/tv-control.mjs remote [on|off]        commands for the box from the server, from anywhere (see scripts/tv-box.mjs)
+ *   node scripts/tv-control.mjs pause [minutes]       the guard that brings the board back lets the box be (default 30; 0 ends it)
  *
  * Device: the single device in `adb devices`, or TV_ADB=192.168.33.10:41289.
  * The wireless-debugging port changes when the TV reboots; if nothing is
@@ -451,6 +452,17 @@ const commands = {
   /** The guard (BoardGuard, app 1.43+) lets the box's own screens be for a while: to set it up by hand. */
   async pause(minutes = "30") {
     console.log(shell(`am broadcast -n ${APP_ID}/.GuardPause -a ${APP_ID}.GUARD_PAUSE --ei minutes ${Number(minutes) || 0}`).split(/\n/).pop());
+  },
+
+  /**
+   * Commands for the box itself from the server, from anywhere (the app's BoxShell, 1.48+): on or off.
+   * Turned on, the box asks on its screen whether to allow the board's key - answer "allow", with "always".
+   * After that: node scripts/tv-box.mjs <screen> "<command>".
+   */
+  async remote(state = "on") {
+    const on = state !== "off";
+    console.log(shell(`am broadcast -n '${APP_ID}/.BoxShell$Switch' -a ${APP_ID}.BOX_SHELL --ez on ${on}`).split(/\n/).pop());
+    console.log(on ? "commands from the server are on - allow the board's key on the box's screen if it asks" : "commands from the server are off");
   },
 
   async unkiosk() {
