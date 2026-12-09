@@ -44,6 +44,7 @@ import { boardConfig } from "@/tv/boardConfig";
 import { useSettings } from "@community/lib/data";
 import { formatDuration } from "@/tv/device";
 import { SlideStrip, TvPreview } from "./TvPreview";
+import { BoxControl } from "./BoxControl";
 import { distinctIndex, distinctSlides, useTvSlides } from "./tvPreviewData";
 import {
   deleteDevice,
@@ -544,6 +545,9 @@ function DeviceCard({ device, now }: { device: TvDevice; now: number }) {
               </figcaption>
             </figure>
           )}
+
+          {/* The box itself - woken, restarted, the board back in front - for the platform's administrator (BoxControl). */}
+          <BoxControl deviceId={device.id} deviceName={device.name} />
         </div>
       </div>
     </article>
