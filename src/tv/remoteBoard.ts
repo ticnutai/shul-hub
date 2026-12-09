@@ -159,6 +159,14 @@ export async function fetchRemoteBoard(fetchImpl?: typeof fetch, timeoutMs = PRO
   }
 }
 
+/** How long the APK's copy waits before it tries the website again, after a move to it that failed. */
+export const FAILED_MOVE_WAIT_MS = 45_000;
+
+/** Whether the app put this page up because the website's page did not load ("?after-failed-move=" from the app). */
+export function cameBackFromFailedMove(search = window.location.search): boolean {
+  return /[?&]after-failed-move=/.test(search);
+}
+
 /**
  * On the APK's copy: move to the website's copy as soon as it answers.
  * Returns a function that stops trying.
@@ -177,7 +185,11 @@ export function startRemoteSwitch(): () => void {
     }
     timer = window.setTimeout(attempt, RETRY_MS);
   };
-  void attempt();
+  // The app has just brought the board back here because the website's page did not load (the app's
+  // MainActivity: the website had answered, and the move failed all the same - the network was still
+  // settling after a restart). Asked again at once it would fail again at once; a little later it holds.
+  if (cameBackFromFailedMove()) timer = window.setTimeout(attempt, FAILED_MOVE_WAIT_MS);
+  else void attempt();
   return () => {
     stopped = true;
     window.clearTimeout(timer);

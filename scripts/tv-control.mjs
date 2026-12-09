@@ -57,6 +57,9 @@ const LAUNCHERS = ["com.google.android.tvlauncher", "com.google.android.apps.tv.
 const KIOSK_KEEP = [
   // Any box's own settings, whatever its maker called them (com.droidlogic.tv.settings on the MECOOL).
   /settings/i,
+  // The private network the box is reached through from anywhere (Tailscale): without it the box
+  // is out of reach again the moment nobody is in the building.
+  /^com\.tailscale\./,
   /^com\.android\.tv\.settings$/, /^com\.android\.settings$/, /^com\.google\.android\.tv\.settings/,
   /^com\.android\.vending$/, /^com\.google\.android\.gms$/, /packageinstaller$/, /permissioncontroller$/,
   /webview/, /^com\.android\.systemui$/, /inputmethod|\.ime$|keyboard/,

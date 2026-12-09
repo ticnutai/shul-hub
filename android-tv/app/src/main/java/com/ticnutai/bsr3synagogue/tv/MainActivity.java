@@ -75,6 +75,26 @@ public class MainActivity extends BridgeActivity {
                     WebResourceResponse kept = OfflineStore.serve(MainActivity.this, request);
                     return kept != null ? kept : super.shouldInterceptRequest(view, request);
                 }
+
+                /*
+                 * The move to the website's copy can fail after it was asked for: the website answered the
+                 * APK's copy a second ago, and the page itself then does not load. On the wall at אפי קפיטל
+                 * (9.12.2026), after a restart: the box's private network came up just then and cut the
+                 * connection, and the screen stood on the browser's own "page not available" - with nothing
+                 * on it that could ever try again. A page that fails to load is never left on the wall: the
+                 * board goes back to the copy it carries, which tries the website again after a while.
+                 */
+                @Override
+                public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                    super.onReceivedError(view, request, error);
+                    backToOwnCopy(view, request);
+                }
+
+                @Override
+                public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+                    super.onReceivedHttpError(view, request, errorResponse);
+                    if (errorResponse != null && errorResponse.getStatusCode() >= 400) backToOwnCopy(view, request);
+                }
             });
         }
 
@@ -87,6 +107,26 @@ public class MainActivity extends BridgeActivity {
                 | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         );
+    }
+
+    private long wentBackAt = 0;
+
+    /** A page of the website that did not load: the board's own copy instead, told that the move just failed. */
+    private void backToOwnCopy(WebView view, WebResourceRequest request) {
+        try {
+            if (request == null || !request.isForMainFrame() || getBridge() == null) return;
+            String host = request.getUrl() == null ? null : request.getUrl().getHost();
+            // The copy in the APK itself is all there is: nowhere further back to go.
+            if (host == null || "localhost".equals(host)) return;
+            long now = SystemClock.elapsedRealtime();
+            if (wentBackAt != 0 && now - wentBackAt < 10_000) return;
+            wentBackAt = now;
+            String own = getBridge().getLocalUrl() + "/?after-failed-move=" + System.currentTimeMillis();
+            android.util.Log.w("ShulHubTvBoard", "The website's board did not load (" + host + "); back to the board's own copy");
+            view.post(() -> view.loadUrl(own));
+        } catch (Exception e) {
+            android.util.Log.w("ShulHubTvBoard", "Could not go back to the board's own copy: " + e.getMessage());
+        }
     }
 
     /**

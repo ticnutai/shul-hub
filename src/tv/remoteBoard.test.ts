@@ -91,3 +91,16 @@ describe("the board from the website (remoteBoard)", () => {
     expect(document.cookie).not.toContain(PIN_COOKIE);
   });
 });
+
+describe("back on the APK's copy after a move to the website that failed", () => {
+  it("is known by what the app wrote in the address, and by nothing else", async () => {
+    const { cameBackFromFailedMove, FAILED_MOVE_WAIT_MS } = await import("./remoteBoard");
+    expect(cameBackFromFailedMove("?after-failed-move=1796819926115")).toBe(true);
+    expect(cameBackFromFailedMove("?x=1&after-failed-move=5")).toBe(true);
+    expect(cameBackFromFailedMove("")).toBe(false);
+    expect(cameBackFromFailedMove("?t=123")).toBe(false);
+    // Long enough for a network that is still settling after a restart; short enough that nobody waits for the website's board.
+    expect(FAILED_MOVE_WAIT_MS).toBeGreaterThanOrEqual(20_000);
+    expect(FAILED_MOVE_WAIT_MS).toBeLessThanOrEqual(120_000);
+  });
+});
