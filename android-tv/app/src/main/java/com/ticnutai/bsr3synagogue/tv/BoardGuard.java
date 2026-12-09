@@ -140,6 +140,8 @@ public class BoardGuard extends Service {
                 BoxShell.tick(BoardGuard.this);
                 // And what happens to the box, sent to the screen's log (BoxJournal).
                 BoxJournal.tick(BoardGuard.this);
+                // And the Wi-Fi switched on when the cable has no internet (NetFailover).
+                NetFailover.tick(BoardGuard.this);
                 look();
             } catch (Exception e) {
                 Log.w(TAG, "Guard tick failed: " + e.getMessage());

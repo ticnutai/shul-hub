@@ -32,6 +32,7 @@
  *   node scripts/tv-control.mjs kiosk                  the board is the home screen: nothing else on the TV (needs app 1.42+)
  *   node scripts/tv-control.mjs unkiosk                the TV's own home screen back, and the apps kiosk switched off
  *   node scripts/tv-control.mjs lock                   (part of kiosk) every other app on the box switched off
+ *   node scripts/tv-control.mjs net                    the cable, the Wi-Fi, which one is in use (the two ways onto the internet)
  *   node scripts/tv-control.mjs nosleep                the box never goes to sleep by itself (all its sleep timers, standby, CEC)
  *   node scripts/tv-control.mjs remote [on|off]       commands for the box from the server, from anywhere (see scripts/tv-box.mjs)
  *   node scripts/tv-control.mjs pause [minutes]       the guard that brings the board back lets the box be (default 30; 0 ends it)
@@ -77,6 +78,8 @@ const NOSLEEP = [
   "settings put system screen_off_timeout 2147483647",
   "settings put global stay_on_while_plugged_in 7",
   "settings put secure screensaver_enabled 0",
+  // The Wi-Fi kept on beside the cable, for the box to move to when the cable has no internet (the app's NetFailover).
+  "svc wifi enable",
   "cmd hdmi_control cec_setting set power_control_mode none >/dev/null 2>&1 || true",
   "cmd hdmi_control cec_setting set power_state_change_on_active_source_lost none >/dev/null 2>&1 || true",
 ];
@@ -500,6 +503,20 @@ const commands = {
     shell(NOSLEEP.join("; "));
     console.log("after: ", read());
     console.log("the box does not go to sleep by itself any more (power button and a TV switched off are answered by the app's guard)");
+  },
+
+  /**
+   * The box's ways onto the internet: the cable, the Wi-Fi (on or off, which network, the saved ones),
+   * which one it uses now and whether that one reaches the internet. For the two-way setup (NetFailover):
+   * the Wi-Fi is meant to be on beside the cable.
+   */
+  async net() {
+    console.log(shell("dumpsys connectivity | grep -e 'Active default network' -e 'NetworkAgentInfo' | sed 's/Score.*//' | head -8 || true"));
+    // Whether the box can switch its cable off by a command (for a Wi-Fi that will not come up while the cable is in).
+    console.log("cable service:", shell("service list | grep -i ethernet || echo none").split(/\n/)[0], "|", shell("cmd ethernet 2>&1 | head -3 || true").replace(/\s+/g, " ").slice(0, 160));
+    console.log(shell("cmd wifi status 2>/dev/null | head -6 || true"));
+    console.log("saved Wi-Fi networks:", shell("cmd wifi list-networks 2>/dev/null | tail -n +2 | head -8 || true") || "(none)");
+    console.log(shell("ip -4 addr | grep -E 'inet ' | grep -v 127.0.0 || true"));
   },
 
   /** The guard (BoardGuard, app 1.43+) lets the box's own screens be for a while: to set it up by hand. */

@@ -104,6 +104,8 @@ final class BoxShell {
         + "settings put system screen_off_timeout 2147483647; "
         + "settings put global stay_on_while_plugged_in 7; "
         + "settings put secure screensaver_enabled 0; "
+        // The Wi-Fi kept on beside the cable, for Android to move to when the cable stops reaching the internet (NetFailover).
+        + "svc wifi enable; "
         + "cmd hdmi_control cec_setting set power_control_mode none >/dev/null 2>&1; "
         + "cmd hdmi_control cec_setting set power_state_change_on_active_source_lost none >/dev/null 2>&1; "
         + "echo done";

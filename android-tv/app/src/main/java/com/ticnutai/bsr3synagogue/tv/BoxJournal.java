@@ -327,11 +327,27 @@ final class BoxJournal {
             ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 networkCallback = new ConnectivityManager.NetworkCallback() {
+                    /** Which way the box is on the internet now - the cable or the Wi-Fi - said when it changes. */
+                    private String way = "";
+
                     @Override
                     public void onAvailable(Network network) {
                         long since = offlineSince;
                         offlineSince = 0;
                         if (since > 0) note(c, "info", "box-network", "הרשת חזרה אחרי " + minutes(System.currentTimeMillis() - since));
+                    }
+
+                    @Override
+                    public void onCapabilitiesChanged(Network network, android.net.NetworkCapabilities caps) {
+                        String now = caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) ? "כבל הרשת"
+                            : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ? "הרשת האלחוטית"
+                            : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) ? "הרשת הפרטית"
+                            : "חיבור אחר";
+                        if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return;
+                        if (now.equals(way)) return;
+                        boolean first = way.isEmpty();
+                        way = now;
+                        note(c, first ? "info" : "warn", "box-network", first ? "הקופסה מחוברת לאינטרנט דרך " + now : "הקופסה עברה לאינטרנט דרך " + now);
                     }
 
                     @Override
