@@ -169,6 +169,8 @@
 
     <!-- The guard that keeps the board in front runs while another app is on the screen (BoardGuard). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- A box that shows only the board is woken when it falls asleep (BoardGuard.stayAwake). -->
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <uses-permission android:name="android.permission.INTERNET" />

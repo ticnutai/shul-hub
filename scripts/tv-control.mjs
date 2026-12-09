@@ -318,6 +318,8 @@ const commands = {
   // clears it.
   async autostart() {
     shell(`appops set ${APP_ID} SYSTEM_ALERT_WINDOW allow`);
+    // And to wake the box when it falls asleep (BoardGuard.stayAwake, app 1.50+); older Android has no such switch.
+    shell(`appops set ${APP_ID} TURN_SCREEN_ON allow 2>/dev/null || true`);
     const state = shell(`appops get ${APP_ID} SYSTEM_ALERT_WINDOW`);
     console.log(`SYSTEM_ALERT_WINDOW: ${state}`);
     if (!/allow/.test(state)) die("the permission did not stick - is the APK declaring SYSTEM_ALERT_WINDOW?");

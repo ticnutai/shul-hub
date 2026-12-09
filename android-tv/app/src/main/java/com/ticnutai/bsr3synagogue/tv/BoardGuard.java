@@ -68,6 +68,12 @@ public class BoardGuard extends Service {
     private long awaySince = 0;
     private long homeCheckedAt = 0;
     private boolean home = false;
+    /** The box asleep: since when, when it was last told to wake, and how many times. */
+    private long asleepSince = 0;
+    private long wokeAt = 0;
+    private int wakeTries = 0;
+    /** Keeps the box's processor (and so its network) up while it shows nothing but the board. */
+    private android.os.PowerManager.WakeLock cpu;
 
     static void boardStarted() { started += 1; }
     static void boardStopped() { started = Math.max(0, started - 1); }
@@ -144,22 +150,30 @@ public class BoardGuard extends Service {
 
     private void look() {
         long now = SystemClock.elapsedRealtime();
-        if (boardInFront()) {
-            awaySince = 0;
-            return;
-        }
-        // Asleep, nothing is in front of anything: the board is "not in front" only because the screen
-        // is off. Asking for it every ten seconds did nothing but fill the log (seen on a box put to
-        // sleep). Why the box sleeps is the journal's to say (BoxJournal), and to be settled there.
-        android.os.PowerManager power = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
-        if (power != null && !power.isInteractive()) {
-            awaySince = 0;
-            return;
-        }
+        // First, and whatever is on the screen: whether this box shows only the board - and if so its
+        // processor is kept up, so that a screen that goes dark does not take the network with it.
         if (homeCheckedAt == 0 || now - homeCheckedAt > HOME_CHECK_MS) {
             home = isHomeScreen(this);
             homeCheckedAt = now;
+            holdCpu(home);
         }
+        if (boardInFront()) {
+            awaySince = 0;
+            asleepSince = 0;
+            wakeTries = 0;
+            return;
+        }
+        // Asleep, nothing is in front of anything: the board is "not in front" only because the screen
+        // is off, and asking for it over and over did nothing but fill the log. A box that shows only
+        // the board is not meant to sleep at all, so it is woken instead (stayAwake).
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (power != null && !power.isInteractive()) {
+            awaySince = 0;
+            if (home && !paused(this)) stayAwake(now);
+            return;
+        }
+        asleepSince = 0;
+        wakeTries = 0;
         if (!home || paused(this)) {
             awaySince = 0;
             return;
@@ -174,6 +188,72 @@ public class BoardGuard extends Service {
         BoxJournal.note(this, "info", "box-guard", "השומר החזיר את הלוח למסך אחרי " + ((now - awaySince) / 1000) + " שניות");
         // Asked, not seen: if Android refused it, ask again after another while.
         awaySince = now;
+    }
+
+    /**
+     * A box that shows only the board does not sleep (the gabbai of אפי קפיטל, 9.12.2026: "why not
+     * cancel the sleep altogether"). Both boxes went dark every afternoon - the remote's power button,
+     * the TV switched off at the other end of the cable, or Android's own timer - and a sleeping box
+     * shows a black wall and, a little later, cannot be reached by anything at all until the night's
+     * alarm. Whatever put it to sleep, it is woken: one look later (so that the journal has read the
+     * reason first), and again every little while for as long as it stays asleep. A pause of the guard
+     * (somebody setting the box up) lets it sleep.
+     */
+    private void stayAwake(long now) {
+        if (asleepSince == 0) {
+            asleepSince = now;
+            return;
+        }
+        long wait = wakeTries < 6 ? 10_000L : 60_000L;
+        if (wokeAt != 0 && now - wokeAt < wait) return;
+        wokeAt = now;
+        wakeTries += 1;
+        if (wakeTries == 1) BoxJournal.note(this, "warn", "box-guard", "הקופסה נרדמה, והאפליקציה מעירה אותה");
+        if (wakeTries == 7) BoxJournal.note(this, "error", "box-guard", "האפליקציה לא מצליחה להעיר את הקופסה; היא ממשיכה לנסות פעם בדקה");
+        wake(this);
+    }
+
+    /** Wakes the box and puts the board in front: by the app's own means, and through the box's command line where that is open to it. */
+    static void wake(Context context) {
+        final Context c = context.getApplicationContext();
+        try {
+            android.os.PowerManager power = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+            if (power != null) {
+                @SuppressWarnings("deprecation")
+                android.os.PowerManager.WakeLock lock = power.newWakeLock(
+                    android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "shul:wake");
+                lock.acquire(5_000L);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Could not wake the box by the app's own means: " + e.getMessage());
+        }
+        new Thread(() -> {
+            if (BoxShell.enabled(c)) {
+                try (LoopbackAdb adb = LoopbackAdb.connect(c, 0)) {
+                    adb.shell("input keyevent KEYCODE_WAKEUP", 10_000);
+                } catch (Exception e) {
+                    Log.w(TAG, "Could not wake the box through its command line: " + e.getMessage());
+                }
+            }
+            bringBoard(c, "the box was asleep");
+        }).start();
+    }
+
+    /** The processor held awake on a box that shows only the board, let go on any other. */
+    private void holdCpu(boolean want) {
+        try {
+            if (want && (cpu == null || !cpu.isHeld())) {
+                android.os.PowerManager power = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (power == null) return;
+                cpu = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "shul:board");
+                cpu.setReferenceCounted(false);
+                cpu.acquire();
+            } else if (!want && cpu != null && cpu.isHeld()) {
+                cpu.release();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Could not hold the box awake: " + e.getMessage());
+        }
     }
 
     @Override
@@ -220,6 +300,7 @@ public class BoardGuard extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(tick);
+        holdCpu(false);
         super.onDestroy();
     }
 
