@@ -96,8 +96,13 @@ final class AutoUpdate {
             boolean have = ready > installed && apk.exists();
             long t = System.currentTimeMillis();
             if (!have && (now || t - lastCheck >= CHECK_EVERY_MS)) {
-                lastCheck = t;
                 JSONObject v = fetchJson(VERSION_URL);
+                // Only a check that got its answer counts as one: a check that failed (the network
+                // not up yet, two minutes after a power cut) used to hold the next one off for three
+                // hours - past the night's hours, so the update waited for the night after.
+                lastCheck = t;
+                // And an old failure is not reported for ever once the website answers again.
+                p.edit().remove("lastError").apply();
                 long code = v.optLong("versionCode", 0);
                 String url = v.optString("apk", "");
                 if (code > installed && UpdateFiles.allowed(url)) {
