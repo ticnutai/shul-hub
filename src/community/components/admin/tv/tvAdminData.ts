@@ -3,10 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase as typedClient } from "@community/integrations/supabase/client";
 import { normalizeTvConfig, type TvConfig } from "@/tv/config";
-import type { OutageReason } from "@/tv/device";
+import { formatDuration, type OutageReason } from "@/tv/device";
 import { prepareTvImage } from "./tvImage";
 import { MAX_VIDEO_BYTES, VIDEO_TYPES } from "@/tv/media";
 import { communityId } from "@/community/lib/community";
+import { BOX_LOG_FILTER } from "./tvEventLabels";
 
 /**
  * Admin-side access to the TV control center (tables from
@@ -81,6 +82,51 @@ export function deviceHealth(device: TvDevice, now: number) {
   const seen = device.last_seen_at ? new Date(device.last_seen_at).getTime() : 0;
   const online = seen > 0 && now - seen < OFFLINE_AFTER_MS;
   return { online, lastSeen: seen ? new Date(seen) : null, silentMs: seen ? now - seen : null };
+}
+
+/** The box beats every 5 minutes (tv_box_beat, app 1.53+): two missed and a little, and it is not known to be up. */
+export const BOX_ALIVE_MS = 12 * 60_000;
+
+/** How the box stood at its last beat (tv_devices.box_state): the screen on (`inter`), the board in front. */
+export interface TvBoxState {
+  inter?: boolean;
+  front?: boolean;
+  [key: string]: unknown;
+}
+
+/** A box's last beat and how it stood then. */
+export interface TvBoxSeen {
+  at: string | null;
+  state: TvBoxState | null;
+}
+
+/**
+ * The box itself, beside the page: a board whose page is silent while its box goes on reporting is a
+ * different fault (the page stopped, or something covers it) from a box nobody hears from at all.
+ * Null when there is nothing to add - the page reports, or the box has never beaten (older app, or a
+ * database without the box beat yet).
+ *
+ * The beat goes on with the screen off (the processor is kept awake), so a beat alone is not "awake":
+ * the box's state at the beat says whether its screen was off, or the board not on it.
+ */
+export function boxStatus(
+  device: TvDevice,
+  boxSeenAt: string | null | undefined,
+  now: number,
+  state?: TvBoxState | null,
+): string | null {
+  if (!boxSeenAt) return null;
+  const page = deviceHealth(device, now);
+  if (page.online || page.silentMs === null) return null;
+  const box = new Date(boxSeenAt).getTime();
+  if (!Number.isFinite(box)) return null;
+  const silent = formatDuration(page.silentMs);
+  if (now - box < BOX_ALIVE_MS) {
+    if (state?.inter === false) return `הקופסה מחוברת, אבל המסך שלה כבוי והלוח לא מדווח כבר ${silent}`;
+    if (state?.front === false) return `הקופסה ערה ומחוברת, אבל הלוח לא על המסך ולא מדווח כבר ${silent}`;
+    return `הקופסה ערה ומחוברת, אבל הלוח עצמו לא מדווח כבר ${silent}`;
+  }
+  return `גם הקופסה עצמה לא מדווחת כבר ${formatDuration(now - box)}`;
 }
 
 /**
@@ -334,15 +380,84 @@ export async function readTvConfigVersion(id: string): Promise<TvConfig> {
 
 /* --------------------------------------------------------------- events -- */
 
+/** Newest first, whichever query a line came from. */
+const byNewest = (a: TvEvent, b: TvEvent) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime();
+
+/**
+ * The screens' log for the period: the page's and the server's lines, and - from the box's own journal,
+ * which is far longer - every line that is a problem and the lines that tell why a board went dark
+ * (BOX_LOG_FILTER). Two queries, so that a box's hundreds of ordinary lines never push the page's own log
+ * out of the 2000.
+ */
 export function useTvEvents(days: number) {
   const queryClient = useQueryClient();
   const since = useMemo(() => new Date(Date.now() - days * 86_400_000).toISOString(), [days]);
   const query = useQuery({
     queryKey: ["tv_events", days],
     queryFn: async () => {
+      const [main, box] = await Promise.all([
+        tvDb
+          .from("tv_events")
+          .select("*")
+          .gte("occurred_at", since)
+          .not("kind", "like", "box-%")
+          .order("occurred_at", { ascending: false })
+          .limit(2000),
+        tvDb
+          .from("tv_events")
+          .select("*")
+          .gte("occurred_at", since)
+          .like("kind", "box-%")
+          .or(BOX_LOG_FILTER)
+          .order("occurred_at", { ascending: false })
+          .limit(2000),
+      ]);
+      if (main.error) throw main.error;
+      // The box's lines are an addition: their failing never hides the page's log.
+      return [...((main.data ?? []) as TvEvent[]), ...((box.error ? [] : box.data ?? []) as TvEvent[])].sort(byNewest);
+    },
+  });
+  useTvEventsLive();
+  return query;
+}
+
+/**
+ * Every new line refreshes the log - once per 3 seconds at most: a box back from a night offline sends
+ * its journal 100 lines at a time, and each line is its own insert.
+ */
+function useTvEventsLive() {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const channel = tvDb
+      .channel(`tv-admin-events-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "tv_events" }, () => {
+        if (timer) return;
+        timer = setTimeout(() => {
+          timer = undefined;
+          void queryClient.invalidateQueries({ queryKey: ["tv_events"] });
+        }, 3_000);
+      })
+      .subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      void tvDb.removeChannel(channel);
+    };
+  }, [queryClient]);
+}
+
+/** One screen's whole box journal for the period, read when it is asked for (the source filter "יומן הקופסה" with one screen chosen). */
+export function useBoxJournal(deviceId: string | null, days: number) {
+  const since = useMemo(() => new Date(Date.now() - days * 86_400_000).toISOString(), [days]);
+  return useQuery({
+    queryKey: ["tv_events", "box", deviceId, days],
+    enabled: !!deviceId,
+    queryFn: async () => {
       const { data, error } = await tvDb
         .from("tv_events")
         .select("*")
+        .eq("device_id", deviceId)
+        .like("kind", "box-%")
         .gte("occurred_at", since)
         .order("occurred_at", { ascending: false })
         .limit(2000);
@@ -350,18 +465,28 @@ export function useTvEvents(days: number) {
       return (data ?? []) as TvEvent[];
     },
   });
-  useEffect(() => {
-    const channel = tvDb
-      .channel(`tv-admin-events-${Date.now()}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "tv_events" }, () =>
-        void queryClient.invalidateQueries({ queryKey: ["tv_events"] }),
-      )
-      .subscribe();
-    return () => {
-      void tvDb.removeChannel(channel);
-    };
-  }, [queryClient]);
-  return query;
+}
+
+/**
+ * When each screen's box last beat, and how it stood then (tv_devices.box_seen_at, box_state), by screen.
+ * Its own small query: a database without the columns yet (the black box migration not applied) answers
+ * with an error, and then nothing is known - the device list itself must never fail over it.
+ */
+export function useTvBoxSeen() {
+  return useQuery({
+    queryKey: ["tv_box_seen"],
+    queryFn: async (): Promise<Record<string, TvBoxSeen>> => {
+      const { data, error } = await tvDb.from("tv_devices").select("id,box_seen_at,box_state").eq("community_id", communityId());
+      if (error) return {};
+      return Object.fromEntries(
+        ((data ?? []) as { id: string; box_seen_at: string | null; box_state: TvBoxState | null }[]).map((d) => [
+          d.id,
+          { at: d.box_seen_at, state: d.box_state && typeof d.box_state === "object" ? d.box_state : null },
+        ]),
+      );
+    },
+    refetchInterval: 60_000,
+  });
 }
 
 interface UploadedTvImage {

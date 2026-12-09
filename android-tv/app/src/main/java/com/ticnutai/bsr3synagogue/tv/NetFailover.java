@@ -28,6 +28,8 @@ final class NetFailover {
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private static volatile long offlineSince = 0;
     private static volatile long triedAt = 0;
+    /** How many times the Wi-Fi was switched on in this outage: the first is said, the rest counted, the end said once. */
+    private static volatile int tries = 0;
 
     private NetFailover() {}
 
@@ -36,6 +38,13 @@ final class NetFailover {
         Context c = context.getApplicationContext();
         long now = SystemClock.elapsedRealtime();
         if (OfflineStore.online(c)) {
+            if (tries > 0) {
+                int n = tries;
+                long since = offlineSince;
+                tries = 0;
+                BoxJournal.note(c, "info", "box-network", "האינטרנט חזר" + (since > 0 ? " אחרי " + JournalStore.span(now - since) : "")
+                    + "; בזמן הזה האפליקציה הדליקה את הרשת האלחוטית " + (n == 1 ? "פעם אחת" : n + " פעמים"), JournalStore.jsonOf("tries", n), 0);
+            }
             offlineSince = 0;
             return;
         }
@@ -49,8 +58,12 @@ final class NetFailover {
         worker.execute(() -> {
             try (LoopbackAdb adb = LoopbackAdb.connect(c, 0)) {
                 String out = adb.shell("svc wifi enable; sleep 2; cmd wifi status 2>/dev/null | head -3", 20_000).trim();
-                BoxJournal.note(c, "warn", "box-network", "אין אינטרנט כבר " + ((SystemClock.elapsedRealtime() - offlineSince) / 1000)
-                    + " שניות: האפליקציה הדליקה את הרשת האלחוטית כגיבוי" + (out.isEmpty() ? "" : " (" + out.replace('\n', ' ') + ")"));
+                tries += 1;
+                // One line at the start of the outage (the system's raw answer in the details only); the rest are counted.
+                if (tries == 1) {
+                    BoxJournal.note(c, "warn", "box-network", "אין אינטרנט כבר " + JournalStore.span(SystemClock.elapsedRealtime() - offlineSince)
+                        + ": האפליקציה הדליקה את הרשת האלחוטית כגיבוי", JournalStore.jsonOf("raw", out), 0);
+                }
             } catch (Exception e) {
                 Log.w(TAG, "Could not switch the Wi-Fi on: " + e.getMessage());
             }

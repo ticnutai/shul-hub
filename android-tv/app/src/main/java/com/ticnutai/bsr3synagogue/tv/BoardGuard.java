@@ -75,6 +75,26 @@ public class BoardGuard extends Service {
     /** Keeps the box's processor (and so its network) up while it shows nothing but the board. */
     private android.os.PowerManager.WakeLock cpu;
 
+    /*
+     * "Our code did not run" (the black box, 1.53). The tick is posted on the main thread's clock, which
+     * stops while the processor sleeps: a tick that comes a minute or more late says the app did not run
+     * in between - and the two clocks say why: time since boot counts a sleeping processor, uptime does
+     * not. Each quarter-hour alarm wakes the processor for a moment, so a dark night is a string of gaps;
+     * they are one episode (one line at its start, one summary at its end), not one line each.
+     */
+    private long lastTickEl = 0, lastTickUp = 0;
+    /** When the guard last ran, in time since boot (Keepalive asks: did the guard run inside the alarm's window?). */
+    static volatile long lastTickAt = 0;
+    private int epGaps = 0;
+    private long epStartWall = 0, epEndWall = 0, epLastGapEndEl = 0, epSleptMs = 0, epCalmSinceEl = 0;
+    /** The sleep episode the wake attempts belong to (stayAwake), and what has been said about them. */
+    static volatile long wakeEpisodeEl = 0;
+    private static long wakeSaidEpisode = -1;
+    private static String wakeSaid = "";
+    private static volatile long lockCutEl = 0;
+    private static volatile int heatSaid = 0;
+    private Object thermalListener;
+
     static void boardStarted() { started += 1; }
     static void boardStopped() { started = Math.max(0, started - 1); }
     static boolean boardInFront() { return started > 0; }
@@ -123,6 +143,11 @@ public class BoardGuard extends Service {
     /** Opens the board over whatever is on the screen. */
     static void bringBoard(Context context, String why) {
         try {
+            // The board's page crashed again and again: it is let be for a while, or the guard would restart the loop (MainActivity).
+            if (MainActivity.rendererBackingOff(context)) {
+                Log.i(TAG, "Board not brought back (" + why + "): its page keeps crashing, waiting");
+                return;
+            }
             Intent launch = new Intent(context, MainActivity.class);
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             context.startActivity(launch);
@@ -135,20 +160,113 @@ public class BoardGuard extends Service {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
+            // Each part on its own: none of the journal's readers may stop the tick, or the board coming back.
+            try {
+                watchGaps();
+            } catch (Throwable t) {
+                Log.w(TAG, "Gap watch failed: " + t.getMessage());
+            }
             try {
                 // Commands for the box itself, from anywhere - whether the board is in front or not (BoxShell).
                 BoxShell.tick(BoardGuard.this);
-                // And what happens to the box, sent to the screen's log (BoxJournal).
+            } catch (Throwable t) {
+                Log.w(TAG, "Box commands tick failed: " + t.getMessage());
+            }
+            try {
+                // And what happens to the box, sent to the screen's log (BoxJournal), with the stamp and the minute's state.
                 BoxJournal.tick(BoardGuard.this);
+                BoxStamp.tick(BoardGuard.this);
+                BoxState.tick(BoardGuard.this);
+            } catch (Throwable t) {
+                Log.w(TAG, "Journal tick failed: " + t.getMessage());
+            }
+            try {
                 // And the Wi-Fi switched on when the cable has no internet (NetFailover).
                 NetFailover.tick(BoardGuard.this);
+            } catch (Throwable t) {
+                Log.w(TAG, "Failover tick failed: " + t.getMessage());
+            }
+            try {
                 look();
-            } catch (Exception e) {
-                Log.w(TAG, "Guard tick failed: " + e.getMessage());
+            } catch (Throwable t) {
+                Log.w(TAG, "Guard tick failed: " + t.getMessage());
             }
             handler.postDelayed(this, TICK_MS);
         }
     };
+
+    private boolean interactive() {
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+        return power == null || power.isInteractive();
+    }
+
+    /** Was the app's run broken since the last tick - and if so, by a sleeping processor or by the app itself standing still? */
+    private void watchGaps() {
+        long el = SystemClock.elapsedRealtime(), up = SystemClock.uptimeMillis();
+        long dEl = el - lastTickEl, dUp = up - lastTickUp;
+        boolean first = lastTickEl == 0;
+        lastTickEl = el;
+        lastTickUp = up;
+        lastTickAt = el;
+        if (first) return;
+        long nowWall = System.currentTimeMillis();
+        if (dEl > 60_000L) {
+            long gapStartWall = nowWall - dEl;
+            if (dEl - dUp > dEl / 2) cpuSlept(el, dEl, dUp, gapStartWall, nowWall);
+            else if (dUp > 20_000L) {
+                BoxJournal.noteAt(this, "warn", "box-freeze", "האפליקציה הייתה תקועה " + JournalStore.span(dUp) + " בזמן שהקופסה הייתה ערה",
+                    JournalStore.jsonOf("stuckMs", dUp), 0, gapStartWall);
+            }
+            return;
+        }
+        if (epGaps == 0) return;
+        // The episode is over once the app has run 5 minutes on end with the screen on - or 20 minutes without another gap.
+        if (!interactive()) epCalmSinceEl = 0;
+        else if (epCalmSinceEl == 0) epCalmSinceEl = el;
+        if ((epCalmSinceEl != 0 && el - epCalmSinceEl >= 5 * 60_000L) || el - epLastGapEndEl > 20 * 60_000L) closeEpisode();
+    }
+
+    private void cpuSlept(long el, long dEl, long dUp, long gapStartWall, long nowWall) {
+        if (epGaps > 0 && (el - dEl) - epLastGapEndEl > 20 * 60_000L) closeEpisode();
+        if (epGaps == 0) {
+            epStartWall = gapStartWall;
+            epSleptMs = 0;
+            boolean held = cpu != null && cpu.isHeld();
+            org.json.JSONObject d = new org.json.JSONObject();
+            try {
+                d.put("gapMs", dEl).put("sleptMs", dEl - dUp).put("held", held).put("lockCut", lockCutEl != 0);
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (Build.VERSION.SDK_INT >= 33 && pm != null) d.put("lps", pm.isLowPowerStandbyEnabled());
+            } catch (Exception ignored) { /* the message is enough */ }
+            BoxJournal.noteAt(this, "warn", "box-cpu-sleep", "האפליקציה הפסיקה לרוץ ב-" + JournalStore.hhmm(gapStartWall) + ": המעבד של הקופסה הורדם"
+                + (held ? ", אף שהאפליקציה ביקשה שיישאר ער" : ""), d, JournalStore.PIN | JournalStore.SYNC, gapStartWall);
+            BoxState.beforeSilence(this, gapStartWall, nowWall);
+            BoxEvidence.gapStory(this, gapStartWall);
+        }
+        epGaps += 1;
+        epSleptMs += Math.max(0, dEl - dUp);
+        epLastGapEndEl = el;
+        epEndWall = nowWall;
+        epCalmSinceEl = 0;
+    }
+
+    private void closeEpisode() {
+        if (epGaps == 0) return;
+        int wakes = epGaps - 1;
+        long from = epStartWall, to = epEndWall;
+        org.json.JSONObject d = new org.json.JSONObject();
+        try {
+            d.put("from", JournalStore.iso(from)).put("to", JournalStore.iso(to)).put("gaps", epGaps).put("sleptMs", epSleptMs);
+        } catch (Exception ignored) { /* the message is enough */ }
+        BoxJournal.noteAt(this, "info", "box-cpu-sleep", "המעבד של הקופסה היה מורדם מ-" + JournalStore.hhmm(from) + " עד " + JournalStore.hhmm(to)
+            + " (" + JournalStore.span(to - from) + ")" + (wakes > 0 ? ". בזמן הזה הקופסה התעוררה לרגע " + wakes + " פעמים ונרדמה שוב מיד" : ""),
+            d, JournalStore.PIN, to);
+        BoxEvidence.gapStory(this, from);
+        BoxEvidence.usage(this, from - 10 * 60_000L, System.currentTimeMillis());
+        epGaps = 0;
+        epSleptMs = 0;
+        epCalmSinceEl = 0;
+    }
 
     private void look() {
         long now = SystemClock.elapsedRealtime();
@@ -204,6 +322,7 @@ public class BoardGuard extends Service {
     private void stayAwake(long now) {
         if (asleepSince == 0) {
             asleepSince = now;
+            wakeEpisodeEl = now;
             return;
         }
         long wait = wakeTries < 6 ? 10_000L : 60_000L;
@@ -215,11 +334,15 @@ public class BoardGuard extends Service {
         wake(this);
     }
 
-    /** Wakes the box and puts the board in front: by the app's own means, and through the box's command line where that is open to it. */
+    /**
+     * Wakes the box and puts the board in front: by the app's own means first, and - if the screen is
+     * still off two seconds later - through the box's command line where that is open to it. Which of
+     * them worked is written down (the first success, the first failure, and any change, per sleep).
+     */
     static void wake(Context context) {
         final Context c = context.getApplicationContext();
+        final android.os.PowerManager power = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
         try {
-            android.os.PowerManager power = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
             if (power != null) {
                 @SuppressWarnings("deprecation")
                 android.os.PowerManager.WakeLock lock = power.newWakeLock(
@@ -230,15 +353,89 @@ public class BoardGuard extends Service {
             Log.w(TAG, "Could not wake the box by the app's own means: " + e.getMessage());
         }
         new Thread(() -> {
-            if (BoxShell.enabled(c)) {
-                try (LoopbackAdb adb = LoopbackAdb.connect(c, 0)) {
-                    adb.shell("input keyevent KEYCODE_WAKEUP", 10_000);
-                } catch (Exception e) {
-                    Log.w(TAG, "Could not wake the box through its command line: " + e.getMessage());
+            String how = "";
+            boolean shell = BoxShell.enabled(c);
+            try {
+                Thread.sleep(2_000L);
+                if (power == null || power.isInteractive()) {
+                    how = "app";
+                } else if (shell) {
+                    try (LoopbackAdb adb = LoopbackAdb.connect(c, 0)) {
+                        adb.shell("input keyevent KEYCODE_WAKEUP", 10_000);
+                    } catch (Exception e) {
+                        Log.w(TAG, "Could not wake the box through its command line: " + e.getMessage());
+                    }
+                    Thread.sleep(3_000L);
+                    if (power.isInteractive()) how = "shell";
                 }
+            } catch (Throwable ignored) {
+                // Said as not woken; the board is asked for all the same.
             }
+            try {
+                wakeResult(c, how, shell);
+            } catch (Throwable ignored) { /* the board comes first */ }
             bringBoard(c, "the box was asleep");
-        }).start();
+        }, "box-wake").start();
+    }
+
+    private static synchronized void wakeResult(Context c, String how, boolean shell) {
+        long episode = wakeEpisodeEl;
+        if (episode != wakeSaidEpisode) {
+            wakeSaidEpisode = episode;
+            wakeSaid = "";
+        }
+        String outcome = how.isEmpty() ? "fail" : "ok";
+        if (outcome.equals(wakeSaid)) return;
+        wakeSaid = outcome;
+        org.json.JSONObject d = new org.json.JSONObject();
+        try {
+            d.put("how", how).put("shell", shell);
+        } catch (Exception ignored) { /* the message is enough */ }
+        if (!how.isEmpty()) {
+            long took = episode > 0 ? SystemClock.elapsedRealtime() - episode : 0;
+            BoxJournal.note(c, "info", "box-wake-try", "האפליקציה הצליחה להעיר את הקופסה" + (took > 0 ? " אחרי " + JournalStore.span(took) : "")
+                + ("shell".equals(how) ? " (בעזרת לחיצה מדומה על השלט)" : " (בכוחות עצמה)"), d, 0);
+        } else {
+            // Low power standby is named only where it is on: on a box without it the cause is elsewhere
+            // (the TV, the cable, a command that did not reach the box), and naming it would point the wrong way.
+            boolean lps = false;
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+                lps = Build.VERSION.SDK_INT >= 33 && pm != null && pm.isLowPowerStandbyEnabled();
+                d.put("lps", lps);
+            } catch (Throwable ignored) { /* said without it */ }
+            BoxJournal.note(c, "warn", "box-wake-try", shell
+                ? "האפליקציה ניסתה להעיר את הקופסה בשתי הדרכים, והקופסה לא התעוררה" + (lps ? " (כנראה בגלל המתנה החסכונית)" : "")
+                : "האפליקציה ניסתה להעיר את הקופסה, והקופסה לא התעוררה (שורת הפקודה של הקופסה לא מופעלת)", d, 0);
+        }
+    }
+
+    /** Android cut (or gave back) the app's hold on the processor: what low power standby does with the screen off. */
+    private static void lockState(Context c, boolean enabled) {
+        long el = SystemClock.elapsedRealtime();
+        if (!enabled) {
+            if (lockCutEl != 0) return;
+            lockCutEl = el;
+            BoxJournal.note(c, "warn", "box-power", "ב-" + JournalStore.hhmm(System.currentTimeMillis()) + " המערכת ביטלה את הבקשה של האפליקציה להשאיר את המעבד ער",
+                JournalStore.jsonOf("wakeLock", false), JournalStore.PIN);
+        } else {
+            if (lockCutEl == 0) return;
+            long since = lockCutEl;
+            lockCutEl = 0;
+            BoxJournal.note(c, "info", "box-power", "המערכת החזירה את הבקשה של האפליקציה להשאיר את המעבד ער ב-" + JournalStore.hhmm(System.currentTimeMillis())
+                + ", אחרי " + JournalStore.span(el - since), JournalStore.jsonOf("wakeLock", true), 0);
+        }
+    }
+
+    /** The box's temperature: a line from "moderate" up, and one on the way back down. */
+    private static void heat(Context c, int status) {
+        if (status >= android.os.PowerManager.THERMAL_STATUS_MODERATE && status > heatSaid) {
+            heatSaid = status;
+            BoxJournal.note(c, "warn", "box-heat", "הקופסה מתחממת (דרגה " + status + " מתוך 6)", JournalStore.jsonOf("thermal", status), 0);
+        } else if (status < android.os.PowerManager.THERMAL_STATUS_MODERATE && heatSaid >= android.os.PowerManager.THERMAL_STATUS_MODERATE) {
+            heatSaid = status;
+            BoxJournal.note(c, "info", "box-heat", "החום של הקופסה חזר לרגיל", JournalStore.jsonOf("thermal", status), 0);
+        }
     }
 
     /** The processor held awake on a box that shows only the board, let go on any other. */
@@ -250,6 +447,19 @@ public class BoardGuard extends Service {
                 cpu = power.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "shul:board");
                 cpu.setReferenceCounted(false);
                 cpu.acquire();
+                // The direct witness of "the system ignored our request to keep the processor up" (Android 13+).
+                if (Build.VERSION.SDK_INT >= 33) {
+                    try {
+                        final Context c = getApplicationContext();
+                        cpu.setStateListener(JournalStore.io, enabled -> {
+                            try {
+                                lockState(c, enabled);
+                            } catch (Throwable ignored) { /* the hold itself is unaffected */ }
+                        });
+                    } catch (Throwable t) {
+                        Log.w(TAG, "No wake lock witness: " + t.getMessage());
+                    }
+                }
             } else if (!want && cpu != null && cpu.isHeld()) {
                 cpu.release();
             }
@@ -290,7 +500,28 @@ public class BoardGuard extends Service {
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, TICK_MS);
         Log.i(TAG, "Guard started");
-        BoxJournal.start(this);
+        try {
+            BoxJournal.start(this);
+        } catch (Throwable t) {
+            Log.w(TAG, "The journal did not start: " + t.getMessage());
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                final Context c = getApplicationContext();
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                android.os.PowerManager.OnThermalStatusChangedListener l = status -> {
+                    try {
+                        heat(c, status);
+                    } catch (Throwable ignored) { /* the board goes on */ }
+                };
+                if (pm != null) {
+                    pm.addThermalStatusListener(JournalStore.io, l);
+                    thermalListener = l;
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "No temperature witness: " + t.getMessage());
+            }
+        }
         // And the box's own sleep switched off, where its command line is open to the app (BoxShell).
         BoxShell.keepAwake(this);
     }
@@ -305,6 +536,12 @@ public class BoardGuard extends Service {
     public void onDestroy() {
         handler.removeCallbacks(tick);
         holdCpu(false);
+        if (Build.VERSION.SDK_INT >= 29 && thermalListener != null) {
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) pm.removeThermalStatusListener((android.os.PowerManager.OnThermalStatusChangedListener) thermalListener);
+            } catch (Throwable ignored) { /* gone with the service */ }
+        }
         super.onDestroy();
     }
 

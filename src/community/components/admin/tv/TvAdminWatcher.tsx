@@ -6,6 +6,7 @@ import { useAuth } from "@community/lib/use-auth";
 import { useNow } from "@community/lib/realtime";
 import { formatDuration } from "@/tv/device";
 import { deviceHealth, tvDb, useTvDevices, type TvEvent } from "./tvAdminData";
+import { shouldToastTvError } from "./tvEventLabels";
 
 /**
  * Site-wide alerts for administrators: a screen went offline, or reported an
@@ -104,7 +105,8 @@ function Watcher() {
       .channel(`tv-admin-alerts-${Date.now()}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "tv_events" }, (p) => {
         const e = p.new as TvEvent;
-        if (e.level !== "error" || onBoardRef.current) return;
+        // Errors only - and not the old ones in a box's journal, arriving all at once after a night offline.
+        if (!shouldToastTvError(e, Date.now()) || onBoardRef.current) return;
         // Only paired screens: anyone with the public key can register a
         // "screen", and its text must not reach admins as an alert.
         const device = devicesRef.current?.find((d) => d.id === e.device_id);

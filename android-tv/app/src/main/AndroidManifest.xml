@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         Android TV requirements. Without the leanback feature and the
@@ -38,7 +39,10 @@
         it re-fetches, and pairing a screen takes a code and under a minute.
         A clean install that asks to be paired is the honest outcome.
     -->
+    <!-- BoardApp: the box's journal starts with the process, before any screen or service
+         (who started it, the crash handler, the last-alive stamp read before anything writes). -->
     <application
+        android:name=".BoardApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/tv_banner"
@@ -197,4 +201,11 @@
          convenient screen to grant it, so it is granted once over ADB:
            node scripts/tv-control.mjs autostart -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- The system's own record of the box (screen on and off, shutdown and start, which app was in
+         front) for the journal (BoxEvidence.usage). Not granted to an app by itself: the box's command
+         line grants it once (BoxShell.KEEP_AWAKE: appops ... GET_USAGE_STATS allow). Without it the
+         journal says so and goes on. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 </manifest>

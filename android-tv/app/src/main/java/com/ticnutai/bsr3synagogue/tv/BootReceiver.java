@@ -55,6 +55,9 @@ public class BootReceiver extends BroadcastReceiver {
             return;
         }
 
+        // Which door started the app, for the box's journal (BoardApp).
+        BoardApp.markVia("boot:" + action);
+
         // Alarms do not survive a reboot; arm both of them again.
         NightlyRestart.schedule(context);
         Keepalive.schedule(context);
@@ -67,6 +70,9 @@ public class BootReceiver extends BroadcastReceiver {
             // Say it plainly: the system is about to drop this silently.
             Log.w(TAG, "Boot (" + action + ") received, but 'display over other apps' is not granted, "
                 + "so Android will block opening the board. Grant it: node scripts/tv-control.mjs autostart");
+            // Kept in memory until the box's storage opens (JournalStore), and sent with the rest.
+            BoxJournal.note(context, "warn", "box-settings",
+                "לאפליקציה אין הרשאה לפתוח את הלוח מעצמה (ההרשאה להופיע מעל אפליקציות אחרות), ולכן אחרי הדלקה או עדכון הלוח לא ייפתח לבד", null, 0);
         }
 
         try {

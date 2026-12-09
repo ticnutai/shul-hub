@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useNow } from "@community/lib/realtime";
 import { formatDuration, OUTAGE_REASON_LABELS, type OutageReason } from "@/tv/device";
-import { deviceHealth, useTvDevices, useTvEvents, type TvDevice, type TvEvent } from "./tvAdminData";
+import { boxStatus, deviceHealth, useBoxJournal, useTvBoxSeen, useTvDevices, useTvEvents, type TvDevice, type TvEvent } from "./tvAdminData";
+import { eventSource, kindLabel, SOURCE_LABELS, type EventSource } from "./tvEventLabels";
+import { outageWhy } from "./outageWhy";
 
 /**
  * Reports: availability, disconnections with their reason, errors, and the
@@ -14,7 +16,9 @@ import { deviceHealth, useTvDevices, useTvEvents, type TvDevice, type TvEvent } 
  *   - past outages are the `outage` events a TV uploads when it reconnects
  *     (it buffers them while offline, with the reason it diagnosed);
  *   - an outage still in progress cannot be reported by the TV, so it is
- *     derived here from the missing heartbeat: from `last_seen_at` until now.
+ *     derived here from the missing heartbeat: from `last_seen_at` until now;
+ *   - why, from the box's own journal (the app on the box, 1.53+), where it
+ *     wrote something around the outage (outageWhy).
  */
 
 const PERIODS = [
@@ -23,21 +27,6 @@ const PERIODS = [
   { days: 30, label: "30 ימים" },
 ];
 
-const KIND_LABELS: Record<string, string> = {
-  boot: "הפעלה",
-  outage: "ניתוק",
-  "js-error": "שגיאת תוכנה",
-  command: "פקודה",
-  snapshot: "צילום מסך",
-  paired: "צימוד",
-  background: "אפליקציה אחרת",
-  // The screen protected itself: something ran away and was switched off.
-  watchdog: "הגנה עצמית",
-  // Something on the wall did not fit its frame (screenHealth.ts).
-  clipped: "לא נכנס במסך",
-};
-/** A kind of event this version does not know yet (a newer box): said in words, not by its code name. */
-const kindLabel = (kind: string) => KIND_LABELS[kind] ?? "אירוע אחר";
 const LEVEL_LABELS: Record<string, string> = { info: "מידע", warn: "אזהרה", error: "שגיאה" };
 
 interface Outage {
@@ -84,12 +73,23 @@ export function TvLogsPanel() {
   const [days, setDays] = useState(7);
   const devices = useTvDevices();
   const events = useTvEvents(days);
+  const boxSeen = useTvBoxSeen();
   const now = useNow(30_000).getTime();
   const approved = useMemo(() => (devices.data ?? []).filter((d) => d.approved), [devices.data]);
   const [deviceFilter, setDeviceFilter] = useState<string>("all");
   const [levelFilter, setLevelFilter] = useState<"all" | "warn" | "error">("all");
+  const [sourceFilter, setSourceFilter] = useState<"all" | EventSource>("all");
+  // One screen's whole box journal, read only when it is what is being looked at.
+  const fullBox = useBoxJournal(sourceFilter === "box" && deviceFilter !== "all" ? deviceFilter : null, days);
 
-  const all = useMemo(() => events.data ?? [], [events.data]);
+  const all = useMemo(() => {
+    const base = events.data ?? [];
+    if (!fullBox.data?.length) return base;
+    const seen = new Set(base.map((e) => e.id));
+    return [...base, ...fullBox.data.filter((e) => !seen.has(e.id))].sort(
+      (a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime(),
+    );
+  }, [events.data, fullBox.data]);
   const periodMs = days * 86_400_000;
   const windowStart = now - periodMs;
 
@@ -115,6 +115,7 @@ export function TvLogsPanel() {
   const visible = all.filter(
     (e) =>
       (deviceFilter === "all" || e.device_id === deviceFilter) &&
+      (sourceFilter === "all" || eventSource(e) === sourceFilter) &&
       (levelFilter === "all" || (levelFilter === "warn" ? e.level !== "info" : e.level === "error")),
   );
   const nameOf = (id: string) => (devices.data ?? []).find((d) => d.id === id)?.name ?? "מסך שהוסר";
@@ -154,6 +155,8 @@ export function TvLogsPanel() {
       <div className="grid gap-3 md:grid-cols-2">
         {perDevice.map(({ device, outages, downtime, uptime, errors }) => {
           const health = deviceHealth(device, now);
+          const seen = boxSeen.data?.[device.id];
+          const box = boxStatus(device, seen?.at, now, seen?.state);
           return (
             <section key={device.id} className="rounded-xl border bg-card p-4 shadow-sm">
               <div className="flex items-center gap-2">
@@ -165,6 +168,7 @@ export function TvLogsPanel() {
                 זמינות ב{PERIODS.find((p) => p.days === days)?.label} · {outages.length} ניתוקים · סה״כ {formatDuration(downtime)} ·{" "}
                 {errors.length} שגיאות
               </p>
+              {box && <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">{box}</p>}
             </section>
           );
         })}
@@ -183,6 +187,7 @@ export function TvLogsPanel() {
                   <th className="px-4 py-2 font-medium">מתי</th>
                   <th className="px-4 py-2 font-medium">משך</th>
                   <th className="px-4 py-2 font-medium">סיבה</th>
+                  <th className="px-4 py-2 font-medium">לפי יומן הקופסה</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -213,6 +218,7 @@ export function TvLogsPanel() {
                             : "לא ידוע"}
                         {o.attempts ? <span className="text-xs text-muted-foreground"> · {o.attempts} ניסיונות התחברות</span> : null}
                       </td>
+                      <td className="px-4 py-2">{outageWhy(o, all, now).text}</td>
                     </tr>
                   ))}
               </tbody>
@@ -238,12 +244,25 @@ export function TvLogsPanel() {
             ))}
           </select>
           <select
+            aria-label="סינון לפי מקור"
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value as typeof sourceFilter)}
+            className="h-8 rounded-md border bg-background px-2 text-sm"
+          >
+            <option value="all">כל המקורות</option>
+            {(Object.keys(SOURCE_LABELS) as EventSource[]).map((s) => (
+              <option key={s} value={s}>
+                {SOURCE_LABELS[s]}
+              </option>
+            ))}
+          </select>
+          <select
             aria-label="סינון לפי חומרה"
             value={levelFilter}
             onChange={(e) => setLevelFilter(e.target.value as typeof levelFilter)}
             className="h-8 rounded-md border bg-background px-2 text-sm"
           >
-            <option value="all">הכול</option>
+            <option value="all">כל הרמות</option>
             <option value="warn">אזהרות ושגיאות</option>
             <option value="error">שגיאות בלבד</option>
           </select>
@@ -251,7 +270,12 @@ export function TvLogsPanel() {
             <Download className="size-4" /> הורדת היומן לגיליון
           </Button>
         </div>
-        {events.isLoading ? (
+        {sourceFilter === "box" && deviceFilter === "all" && (
+          <p className="border-b px-4 py-2 text-xs text-muted-foreground">
+            מוצגות כאן רק התקלות שהקופסה רשמה והשורות שמסבירות ניתוקים. כדי לראות את כל היומן של קופסה, בחרו מסך אחד.
+          </p>
+        )}
+        {events.isLoading || fullBox.isLoading ? (
           <p className="p-4 text-muted-foreground">טוען…</p>
         ) : visible.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">אין אירועים להצגה.</p>
@@ -269,9 +293,8 @@ export function TvLogsPanel() {
                     <AlertTriangle className="me-1 size-3" />
                     אזהרה
                   </Badge>
-                ) : (
-                  <Badge variant="secondary">{kindLabel(e.kind)}</Badge>
-                )}
+                ) : null}
+                <Badge variant="secondary">{kindLabel(e.kind)}</Badge>
                 <span className="text-muted-foreground">{nameOf(e.device_id)}</span>
                 <span className="min-w-0 flex-1">{e.message}</span>
               </li>

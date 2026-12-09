@@ -7,14 +7,19 @@ android {
         applicationId "com.ticnutai.bsr3synagogue.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 53
-        versionName "1.52"
+        versionCode 54
+        versionName "1.53"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // When this APK was built: a box clock earlier than this (less a day) has not been set yet (JournalStore.clockState).
+        buildConfigField "long", "BUILD_TIME", "${System.currentTimeMillis()}L"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
+    }
+    buildFeatures {
+        buildConfig = true
     }
     // Signing material for the display is kept out of git (see .gitignore) and
     // is deliberately a different key from the congregant app: the two are

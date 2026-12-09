@@ -108,6 +108,9 @@ final class BoxShell {
         + "svc wifi enable; "
         + "cmd hdmi_control cec_setting set power_control_mode none >/dev/null 2>&1; "
         + "cmd hdmi_control cec_setting set power_state_change_on_active_source_lost none >/dev/null 2>&1; "
+        // The system's own record of the screen and the apps in front, readable by the app from now on
+        // without the command line (BoxEvidence.usage): the one grant an app cannot give itself.
+        + "appops set com.ticnutai.bsr3synagogue.tv GET_USAGE_STATS allow >/dev/null 2>&1; "
         + "echo done";
 
     private static volatile boolean keptAwake = false;
@@ -121,6 +124,8 @@ final class BoxShell {
             try (LoopbackAdb adb = LoopbackAdb.connect(c, 0)) {
                 String out = adb.shell(KEEP_AWAKE, 30_000);
                 if (out.contains("done")) BoxJournal.note(c, "info", "box-awake", "הגדרות השינה של הקופסה בוטלו (המתנה חסכונית, טיימרים, שומר מסך)");
+                // What the box's settings are now, after the change (a line only where they differ from the last look).
+                BoxEvidence.settings(c, true);
             } catch (Exception e) {
                 keptAwake = false;
                 Log.w(TAG, "Could not switch the box's sleep off: " + e.getMessage());
@@ -195,6 +200,27 @@ final class BoxShell {
     }
 
     private static String post(String address, String key, String body) throws Exception {
+        return post("commands", address, key, body);
+    }
+
+    /**
+     * A request to the board's server; every one of them also tells NetWatch whether the server answered
+     * (`source`: commands, journal, beat), which is how the journal knows "there is a network, and the
+     * server is not there".
+     */
+    static String post(String source, String address, String key, String body) throws Exception {
+        long started = SystemClock.elapsedRealtime();
+        try {
+            String answer = send(address, key, body);
+            NetWatch.serverReport(source, true, "", SystemClock.elapsedRealtime() - started);
+            return answer;
+        } catch (Exception e) {
+            NetWatch.serverReport(source, false, NetWatch.errClass(e), SystemClock.elapsedRealtime() - started);
+            throw e;
+        }
+    }
+
+    private static String send(String address, String key, String body) throws Exception {
         HttpURLConnection http = (HttpURLConnection) new URL(address).openConnection();
         try {
             http.setConnectTimeout(15_000);
@@ -217,7 +243,7 @@ final class BoxShell {
                 in.close();
             }
             String answer = new String(text.toByteArray(), StandardCharsets.UTF_8);
-            if (status < 200 || status >= 300) throw new Exception("the server answered " + status + ": " + answer);
+            if (status < 200 || status >= 300) throw new NetWatch.HttpError(status, answer.length() > 300 ? answer.substring(0, 300) : answer);
             return answer.isEmpty() ? "[]" : answer;
         } finally {
             http.disconnect();
@@ -238,6 +264,7 @@ final class BoxShell {
             if (intent == null || !ACTION.equals(intent.getAction())) return;
             boolean on = intent.getBooleanExtra("on", false);
             Context c = context.getApplicationContext();
+            BoardApp.markVia("command");
             prefs(c).edit().putBoolean("on", on).apply();
             keptAwake = false;
             Log.i(TAG, on ? "Commands from the server: on" : "Commands from the server: off");

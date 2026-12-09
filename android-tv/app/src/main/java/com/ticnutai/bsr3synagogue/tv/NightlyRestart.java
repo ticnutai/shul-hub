@@ -5,8 +5,13 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
+
+import org.json.JSONObject;
 
 import java.util.Calendar;
 
@@ -66,8 +71,53 @@ public class NightlyRestart extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || !ACTION.equals(intent.getAction())) return;
+        BoardApp.markVia("nightly");
         schedule(context); // tomorrow, whatever happens next
+        final String branch = act(context);
+        try {
+            note(context.getApplicationContext(), goAsync(), branch);
+        } catch (Throwable ignored) { /* the restart comes first */ }
+    }
 
+    /**
+     * The night's restart in the box's journal, always (it is the one moment each night the app is sure
+     * to be asked to act): what it found and did, and - 5 seconds later - whether the screen is on.
+     */
+    private static void note(Context c, PendingResult pending, String branch) {
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        final boolean interactive = pm == null || pm.isInteractive();
+        final boolean blocked = NetWatch.blocked();
+        final long firedWall = System.currentTimeMillis();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            final boolean after = pm == null || pm.isInteractive();
+            try {
+                String state = interactive ? "הקופסה הייתה ערה" : "הקופסה הייתה ישנה, המסך כבוי";
+                if (blocked) state += " והאינטרנט חסום לאפליקציה";
+                String did;
+                switch (branch) {
+                    case "opened": did = "הלוח לא היה פתוח, ונפתח"; break;
+                    case "restarted": did = "הלוח נפתח מחדש"; break;
+                    case "offline": did = ""; break;
+                    case "fresh": did = ""; break;
+                    default: did = "פתיחת הלוח נכשלה"; break;
+                }
+                String msg = "offline".equals(branch) ? "ההפעלה הלילית דולגה: אין אינטרנט, הלוח שעל המסך נשאר"
+                    : "fresh".equals(branch) ? "ההפעלה הלילית דולגה: הלוח עלה לפני פחות משעה"
+                    : "ההפעלה הלילית (" + JournalStore.hhmm(firedWall) + "): " + state + "; " + did + ". אחרי 5 שניות המסך " + (after ? "דלוק" : "כבוי");
+                BoxJournal.note(c, "info", "box-alarm", msg, new JSONObject().put("branch", branch).put("interactive", interactive)
+                    .put("blocked", blocked).put("screenAfter", after), JournalStore.PIN);
+            } catch (Throwable t) {
+                Log.w(TAG, "Nightly restart not written: " + t.getMessage());
+            } finally {
+                try {
+                    pending.finish();
+                } catch (Throwable ignored) { /* already answered */ }
+            }
+        }, 5_000L);
+    }
+
+    /** What the night's restart does; returns which way it went, for the journal. */
+    private static String act(Context context) {
         long created = boardCreatedAt;
         if (created == 0) {
             // The board is not open. This used to return, on the reasoning
@@ -82,10 +132,10 @@ public class NightlyRestart extends BroadcastReceiver {
             // No internet: the page that is up holds everything it read while there was some, and a
             // new one would come up as the APK's copy with less. It stays; tomorrow night asks again.
             Log.i(TAG, "Nightly restart skipped: no internet, the board that is up stays");
-            return;
+            return "offline";
         } else if (SystemClock.elapsedRealtime() - created < MIN_UPTIME_MS) {
             Log.i(TAG, "Nightly restart skipped: the board started less than an hour ago");
-            return;
+            return "fresh";
         }
         try {
             Intent launch = new Intent(context, MainActivity.class);
@@ -93,8 +143,10 @@ public class NightlyRestart extends BroadcastReceiver {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             context.startActivity(launch);
             Log.i(TAG, "Nightly restart requested");
+            return created == 0 ? "opened" : "restarted";
         } catch (Exception e) {
             Log.w(TAG, "Nightly restart failed: " + e.getMessage());
+            return "failed";
         }
     }
 }

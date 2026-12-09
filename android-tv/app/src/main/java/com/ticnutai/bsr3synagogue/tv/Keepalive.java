@@ -5,9 +5,16 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
+
+import org.json.JSONObject;
+
+import java.util.concurrent.Future;
 
 /**
  * Opens the board again when it is not on the screen.
@@ -68,11 +75,19 @@ public class Keepalive extends BroadcastReceiver {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         if (alarms == null) return;
         try {
+            final long due = System.currentTimeMillis() + FIRST_MS;
             alarms.setInexactRepeating(
                 AlarmManager.RTC_WAKEUP,
-                System.currentTimeMillis() + FIRST_MS,
+                due,
                 EVERY_MS,
                 pending(context));
+            // When it is due, for the journal: an alarm that comes hours late was held back by the system.
+            final Context c = context.getApplicationContext();
+            JournalStore.io.execute(() -> {
+                try {
+                    if (JournalStore.unlocked(c)) c.getSharedPreferences(JournalStore.PREFS, Context.MODE_PRIVATE).edit().putLong("ka_due", due).apply();
+                } catch (Throwable ignored) { /* the alarm itself is armed */ }
+            });
             Log.i(TAG, "Keepalive armed, every " + (EVERY_MS / 60_000) + " minutes");
         } catch (Exception e) {
             // A board that runs without this is the board as it was; it must
@@ -90,6 +105,15 @@ public class Keepalive extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || !ACTION.equals(intent.getAction())) return;
+        BoardApp.markVia("keepalive");
+        final Context c = context.getApplicationContext();
+        final long firedWall = System.currentTimeMillis();
+        // When this firing was due, read before schedule() below writes the next one (the same thread, in order).
+        Future<Long> due = null;
+        try {
+            due = JournalStore.io.submit(() -> JournalStore.unlocked(c)
+                ? c.getSharedPreferences(JournalStore.PREFS, Context.MODE_PRIVATE).getLong("ka_due", 0) : 0L);
+        } catch (Throwable ignored) { /* said without its lateness */ }
         // setInexactRepeating survives, but a device that dropped the alarm
         // (some boxes do, after an update) gets it back here.
         schedule(context);
@@ -97,7 +121,13 @@ public class Keepalive extends BroadcastReceiver {
         // The guard that keeps the board in front (BoardGuard): started again if the system took it.
         BoardGuard.start(context);
 
-        if (boardIsShowing(context)) return;
+        boolean showing = boardIsShowing(context);
+        try {
+            note(c, goAsync(), due, firedWall, showing, !showing && !MainActivity.rendererBackingOff(c));
+        } catch (Throwable ignored) { /* the board comes first */ }
+        if (showing) return;
+        // The board's page crashed again and again: it is let be for a while (MainActivity).
+        if (MainActivity.rendererBackingOff(context)) return;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(context)) {
             // Say it rather than fail quietly: this is the one permission that
@@ -114,6 +144,89 @@ public class Keepalive extends BroadcastReceiver {
         } catch (Exception e) {
             Log.w(TAG, "Could not open the board: " + e.getMessage());
         }
+    }
+
+    /**
+     * The firing, for the box's journal - written only when it says something: the alarm brought a dead
+     * app back, it came very late, it opened the board, or it is the first firing while the box sleeps
+     * (later ones while asleep are only counted, and said once when the box wakes: sleepSummary). This is
+     * what answers "during the dark hours, do the quarter-hour alarms fire, and does the guard run then?"
+     *
+     * "Opened the board" is said only with the screen on, and once per run of misses (until the board is
+     * seen in front again). With the screen off the board is never in front, so on a kiosk box every firing
+     * of a night asleep "opens" it - and opening it then shows nothing: those are counted with the firings.
+     */
+    private static void note(Context c, PendingResult pending, Future<Long> dueF, long firedWall, boolean showing, boolean opens) {
+        long el = SystemClock.elapsedRealtime();
+        final boolean fresh = "keepalive".equals(BoardApp.via()) && el - BoardApp.procStartEl < 15_000L;
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        final boolean interactive = pm == null || pm.isInteractive();
+        final boolean blocked = NetWatch.blocked();
+        final boolean online = OfflineStore.online(c);
+        final long tickAge = BoardGuard.lastTickAt == 0 ? -1 : el - BoardGuard.lastTickAt;
+        JournalStore.io.execute(() -> {
+            try {
+                if (!JournalStore.unlocked(c)) return;
+                long due = 0;
+                try {
+                    due = dueF == null ? 0 : dueF.get();
+                } catch (Throwable ignored) { /* not known */ }
+                long late = due > 0 && JournalStore.clockTrusted() ? firedWall - due : 0;
+                JSONObject d = new JSONObject().put("fresh", fresh).put("interactive", interactive).put("blocked", blocked)
+                    .put("online", online).put("tickAgeMs", tickAge).put("lateMs", late).put("opens", opens);
+                SharedPreferences p = c.getSharedPreferences(JournalStore.PREFS, Context.MODE_PRIVATE);
+                boolean openSaid = p.getBoolean("ka_open_said", false);
+                if (fresh) {
+                    BoxJournal.note(c, "warn", "box-alarm", "האפליקציה לא רצה, ובדיקת הרבע שעה הפעילה אותה מחדש", d, 0);
+                } else if (late > 30 * 60_000L) {
+                    BoxJournal.note(c, "warn", "box-alarm", "בדיקת הרבע שעה הגיעה באיחור של " + JournalStore.span(late) + " (המערכת דחתה אותה)", d, 0);
+                } else if (opens && interactive && !openSaid) {
+                    BoxJournal.note(c, "info", "box-alarm", "בדיקת הרבע שעה מצאה שהלוח לא על המסך ופתחה אותו", d, 0);
+                    p.edit().putBoolean("ka_open_said", true).apply();
+                }
+                if (showing && openSaid) p.edit().remove("ka_open_said").apply();
+                if (!interactive) {
+                    int n = p.getInt("ka_sleep_n", 0);
+                    boolean guardRan = tickAge >= 0 && tickAge < 60_000L;
+                    if (n == 0) {
+                        String net = blocked ? "האינטרנט חסום לאפליקציה" : online ? "יש אינטרנט" : "אין אינטרנט";
+                        String guard = tickAge < 0 ? "השומר לא רץ" : guardRan ? "השומר רץ" : "השומר לא רץ כבר " + JournalStore.span(tickAge);
+                        BoxJournal.note(c, "info", "box-alarm", "בדיקת הרבע שעה רצה ב-" + JournalStore.hhmm(firedWall)
+                            + " כשהקופסה ישנה (המסך כבוי, " + net + ", " + guard + ")", d, 0);
+                    }
+                    p.edit().putInt("ka_sleep_n", n + 1).putLong("ka_sleep_last", firedWall)
+                        .putInt("ka_sleep_guard", p.getInt("ka_sleep_guard", 0) + (guardRan ? 1 : 0))
+                        .putInt("ka_sleep_open", p.getInt("ka_sleep_open", 0) + (opens ? 1 : 0)).apply();
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Alarm not written: " + t.getMessage());
+            } finally {
+                try {
+                    pending.finish();
+                } catch (Throwable ignored) { /* already answered */ }
+            }
+        });
+    }
+
+    /** The box woke (BoxJournal, at the screen coming on): the firings counted while it slept, said once. */
+    static void sleepSummary(Context context) {
+        final Context c = context.getApplicationContext();
+        JournalStore.io.execute(() -> {
+            try {
+                if (!JournalStore.unlocked(c)) return;
+                SharedPreferences p = c.getSharedPreferences(JournalStore.PREFS, Context.MODE_PRIVATE);
+                int n = p.getInt("ka_sleep_n", 0), g = p.getInt("ka_sleep_guard", 0), o = p.getInt("ka_sleep_open", 0);
+                long last = p.getLong("ka_sleep_last", 0);
+                p.edit().remove("ka_sleep_n").remove("ka_sleep_guard").remove("ka_sleep_last").remove("ka_sleep_open").apply();
+                if (n < 2) return;
+                BoxJournal.note(c, "info", "box-alarm", "בזמן השינה בדיקת הרבע שעה רצה " + n + " פעמים (האחרונה ב-" + JournalStore.hhmm(last) + "), "
+                    + (g > 0 ? "והשומר רץ בזמן הזה " + g + " פעמים" : "והשומר לא רץ אף פעם בזמן הזה")
+                    + (o > 0 ? "; " + o + " פעמים היא מצאה שהלוח לא על המסך וביקשה לפתוח אותו" : ""),
+                    new JSONObject().put("firings", n).put("guardRan", g).put("asked", o), 0);
+            } catch (Throwable t) {
+                Log.w(TAG, "Sleep summary not written: " + t.getMessage());
+            }
+        });
     }
 
     /**

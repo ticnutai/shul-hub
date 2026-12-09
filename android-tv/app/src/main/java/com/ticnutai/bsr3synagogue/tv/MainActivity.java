@@ -1,16 +1,25 @@
 package com.ticnutai.bsr3synagogue.tv;
 
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+
+import org.json.JSONObject;
 
 /**
  * Host activity for the synagogue wall display.
@@ -26,6 +35,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Who started the process, for the box's journal (BoardApp).
+        BoardApp.markVia("activity");
         // The board updates itself from the website (ApkUpdater, src/tv/apkUpdate.ts).
         registerPlugin(ApkUpdater.class);
         super.onCreate(savedInstanceState);
@@ -87,13 +98,33 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
                     super.onReceivedError(view, request, error);
-                    backToOwnCopy(view, request);
+                    backToOwnCopy(view, request, error == null ? 0 : error.getErrorCode(), false);
                 }
 
                 @Override
                 public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
                     super.onReceivedHttpError(view, request, errorResponse);
-                    if (errorResponse != null && errorResponse.getStatusCode() >= 400) backToOwnCopy(view, request);
+                    if (errorResponse != null && errorResponse.getStatusCode() >= 400) backToOwnCopy(view, request, errorResponse.getStatusCode(), true);
+                }
+
+                /*
+                 * The page's renderer died (out of memory, or a crash of its own). Unhandled, Android takes the whole
+                 * app down with it - the guard and the journal too (Capacitor answers "not handled" when no plugin
+                 * claims it). Handled: written down, and the board opened afresh in a new screen with a new WebView.
+                 */
+                @Override
+                public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                    try {
+                        if (super.onRenderProcessGone(view, detail)) return true;
+                    } catch (Throwable ignored) {
+                        // Handled here instead.
+                    }
+                    try {
+                        rendererGone(view, detail);
+                    } catch (Throwable t) {
+                        android.util.Log.w("ShulHubTvBoard", "Renderer recovery failed: " + t.getMessage());
+                    }
+                    return true;
                 }
             });
         }
@@ -107,12 +138,50 @@ public class MainActivity extends BridgeActivity {
                 | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         );
+
+        // Created while the board's page is being let be (the system brought the home screen back, or the
+        // screen was recreated): the page is not loaded until the rest is over.
+        if (rendererBackingOff(this)) {
+            try {
+                WebView web = getBridge() != null ? getBridge().getWebView() : null;
+                if (web != null) {
+                    web.stopLoading();
+                    web.loadUrl("about:blank");
+                    web.setVisibility(View.INVISIBLE);
+                }
+            } catch (Throwable t) {
+                android.util.Log.w("ShulHubTvBoard", "Could not hold the board back: " + t.getMessage());
+            }
+            restThenReload();
+        }
+    }
+
+    private final Handler rest = new Handler(Looper.getMainLooper());
+
+    /**
+     * The rest after the page crashed again and again: this screen stays in front, empty and dark, and
+     * opens the board afresh when the rest is over. Not finish(): on a box whose home screen is the board
+     * (every real board, kiosk mode), finishing sends Android home - which is this screen again, created at
+     * once, loading the same page; the crash loop went on in threes and the rest never happened.
+     */
+    private void restThenReload() {
+        long wait = Math.max(1_000L, rendererBackoffUntilEl - SystemClock.elapsedRealtime());
+        rest.removeCallbacksAndMessages(null);
+        rest.postDelayed(() -> {
+            try {
+                if (!isFinishing() && !isDestroyed()) recreate();
+            } catch (Throwable t) {
+                android.util.Log.w("ShulHubTvBoard", "Could not open the board after the rest: " + t.getMessage());
+            }
+        }, wait);
     }
 
     private long wentBackAt = 0;
+    private static long ownCopySaidAt = 0;
+    private static int ownCopyUnsaid = 0;
 
     /** A page of the website that did not load: the board's own copy instead, told that the move just failed. */
-    private void backToOwnCopy(WebView view, WebResourceRequest request) {
+    private void backToOwnCopy(WebView view, WebResourceRequest request, int code, boolean http) {
         try {
             if (request == null || !request.isForMainFrame() || getBridge() == null) return;
             String host = request.getUrl() == null ? null : request.getUrl().getHost();
@@ -121,12 +190,96 @@ public class MainActivity extends BridgeActivity {
             long now = SystemClock.elapsedRealtime();
             if (wentBackAt != 0 && now - wentBackAt < 10_000) return;
             wentBackAt = now;
+            // Said once in 10 minutes, with how many more since (the host only: the address's query may carry the screen's identity).
+            if (ownCopySaidAt != 0 && now - ownCopySaidAt < 10 * 60_000L) {
+                ownCopyUnsaid += 1;
+            } else {
+                int more = ownCopyUnsaid;
+                ownCopySaidAt = now;
+                ownCopyUnsaid = 0;
+                JSONObject d = new JSONObject().put("code", code).put("host", host).put("http", http);
+                BoxJournal.note(this, "warn", "box-page", "הלוח מהאתר לא נטען (" + (http ? "השרת החזיר שגיאה" : "אין חיבור לשרת")
+                    + "); הקופסה חזרה לעותק של הלוח שבתוכה" + (more > 0 ? " (קרה עוד " + more + " פעמים מאז הפעם הקודמת)" : ""), d, 0);
+            }
             String own = getBridge().getLocalUrl() + "/?after-failed-move=" + System.currentTimeMillis();
             android.util.Log.w("ShulHubTvBoard", "The website's board did not load (" + host + "); back to the board's own copy");
             view.post(() -> view.loadUrl(own));
         } catch (Exception e) {
             android.util.Log.w("ShulHubTvBoard", "Could not go back to the board's own copy: " + e.getMessage());
         }
+    }
+
+    /** Until when the board is let be after its page crashed again and again (time since boot); read by the guard, the quarter-hour check and onCreate. */
+    private static volatile long rendererBackoffUntilEl = 0;
+
+    static boolean rendererBackingOff(Context context) {
+        return SystemClock.elapsedRealtime() < rendererBackoffUntilEl;
+    }
+
+    /**
+     * The renderer is gone: written down (synced), the dead WebView taken off the screen and destroyed, and
+     * the board opened again in a new screen - the same path the nightly restart takes. At the third death
+     * in half an hour the board is let be for 10 minutes: this screen stays in front, dark, and opens the
+     * page again itself when the time is over (restThenReload; the guard and the quarter-hour check hold
+     * back meanwhile).
+     */
+    private void rendererGone(WebView view, RenderProcessGoneDetail detail) throws Exception {
+        long el = SystemClock.elapsedRealtime();
+        boolean crashed = detail != null && detail.didCrash();
+        int priority = detail != null ? detail.rendererPriorityAtExit() : -1;
+        String host = "";
+        try {
+            String url = view.getUrl();
+            host = url == null ? "" : String.valueOf(android.net.Uri.parse(url).getHost());
+        } catch (Throwable ignored) { /* not known */ }
+        SharedPreferences p = getSharedPreferences(JournalStore.PREFS, MODE_PRIVATE);
+        String boot = JournalStore.bootKey(this);
+        StringBuilder kept = new StringBuilder();
+        int recent = 1;
+        if (boot.equals(p.getString("renderer_boot", ""))) {
+            for (String t : p.getString("renderer_deaths", "").split(",")) {
+                try {
+                    long at = Long.parseLong(t.trim());
+                    if (el - at <= 30 * 60_000L) {
+                        recent += 1;
+                        kept.append(at).append(',');
+                    }
+                } catch (Exception ignored) { /* an empty or broken entry */ }
+            }
+        }
+        kept.append(el);
+        boolean backoff = recent >= 3;
+        if (backoff) {
+            rendererBackoffUntilEl = el + 10 * 60_000L;
+            p.edit().putString("renderer_deaths", "").putString("renderer_boot", boot).putLong("renderer_backoff_el", rendererBackoffUntilEl).apply();
+        } else {
+            p.edit().putString("renderer_deaths", kept.toString()).putString("renderer_boot", boot).apply();
+        }
+        JSONObject d = new JSONObject().put("didCrash", crashed).put("priority", priority).put("host", host).put("recent", recent).put("backoff", backoff);
+        String when = JournalStore.hhmm(System.currentTimeMillis());
+        BoxJournal.note(this, "error", "box-renderer", backoff
+            ? "הדף של הלוח קרס " + recent + " פעמים בחצי שעה; הוא ייפתח שוב בעוד 10 דקות"
+            : "הדף של הלוח קרס ב-" + when + " (" + (crashed ? "הוא קרס מעצמו" : "המערכת סגרה אותו כי נגמר הזיכרון בקופסה") + "). האפליקציה פתחה את הלוח מחדש",
+            d, JournalStore.PIN | JournalStore.SYNC);
+        try {
+            if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+        } catch (Throwable ignored) { /* already off the screen */ }
+        try {
+            view.destroy();
+        } catch (Throwable ignored) { /* already destroyed */ }
+        if (backoff) {
+            // Stays in front, dark, and opens the board itself when the 10 minutes are over (restThenReload).
+            try {
+                View dark = new View(this);
+                dark.setBackgroundColor(android.graphics.Color.BLACK);
+                setContentView(dark);
+            } catch (Throwable ignored) { /* the dead page is off the screen already */ }
+            restThenReload();
+            return;
+        }
+        Intent launch = new Intent(this, MainActivity.class);
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(launch);
     }
 
     /**
@@ -191,6 +344,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        rest.removeCallbacksAndMessages(null);
         // During the nightly restart the new screen is created before the old
         // one is destroyed; only clear the mark if it is still ours.
         if (NightlyRestart.boardCreatedAt == createdAt) NightlyRestart.boardCreatedAt = 0;
