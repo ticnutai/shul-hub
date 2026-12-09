@@ -32,7 +32,8 @@
  *   node scripts/tv-control.mjs kiosk                  the board is the home screen: nothing else on the TV (needs app 1.42+)
  *   node scripts/tv-control.mjs unkiosk                the TV's own home screen back, and the apps kiosk switched off
  *   node scripts/tv-control.mjs lock                   (part of kiosk) every other app on the box switched off
- *   node scripts/tv-control.mjs remote [on|off]        commands for the box from the server, from anywhere (see scripts/tv-box.mjs)
+ *   node scripts/tv-control.mjs nosleep                the box never goes to sleep by itself (all its sleep timers, standby, CEC)
+ *   node scripts/tv-control.mjs remote [on|off]       commands for the box from the server, from anywhere (see scripts/tv-box.mjs)
  *   node scripts/tv-control.mjs pause [minutes]       the guard that brings the board back lets the box be (default 30; 0 ends it)
  *
  * Device: the single device in `adb devices`, or TV_ADB=192.168.33.10:41289.
@@ -64,6 +65,20 @@ const KIOSK_KEEP = [
   /^com\.android\.tv\.settings$/, /^com\.android\.settings$/, /^com\.google\.android\.tv\.settings/,
   /^com\.android\.vending$/, /^com\.google\.android\.gms$/, /packageinstaller$/, /permissioncontroller$/,
   /webview/, /^com\.android\.systemui$/, /inputmethod|\.ime$|keyboard/,
+];
+/**
+ * What keeps a box awake (`nosleep`); the same list as the app's BoxShell.KEEP_AWAKE, which applies it
+ * at every start. Each line on its own: a box without CEC, or an Android without a setting, skips it.
+ */
+const NOSLEEP = [
+  "settings put global low_power_standby_enabled 0",
+  "settings put secure attentive_timeout -1",
+  "settings put secure sleep_timeout -1",
+  "settings put system screen_off_timeout 2147483647",
+  "settings put global stay_on_while_plugged_in 7",
+  "settings put secure screensaver_enabled 0",
+  "cmd hdmi_control cec_setting set power_control_mode none >/dev/null 2>&1 || true",
+  "cmd hdmi_control cec_setting set power_state_change_on_active_source_lost none >/dev/null 2>&1 || true",
 ];
 /** Where the box itself remembers what kiosk switched off, for `unkiosk`. */
 const KIOSK_OFF_KEY = "shul_tv_kiosk_off";
@@ -449,6 +464,42 @@ const commands = {
     }
     shell(`settings put global ${KIOSK_OFF_KEY} "${[...off].join(",")}"`);
     console.log(`${off.size} apps are off; only the board (and the box's settings) can be opened`);
+  },
+
+  /**
+   * The box never sleeps (the gabbai of אפי קפיטל, 9.12.2026: "cancel the sleep altogether"). Both boxes
+   * went dark every afternoon until the night's alarm, out of reach even of the private network. What
+   * can put an Android TV box to sleep, or cut an app off while its screen is dark, switched off:
+   *   low_power_standby_enabled   Android 13+ on TVs: in standby, apps lose their network and wake locks
+   *                               (the guard that wakes the box, and the box's own commands, with them)
+   *   attentive_timeout           "inattentive sleep": the screen off after hours with no remote pressed
+   *   sleep_timeout               the TV's "when inactive / energy saver" timer
+   *   screen_off_timeout, stay_on_while_plugged_in, the screensaver
+   *   HDMI-CEC                    the box going to sleep switching the TV off (power_control_mode), and
+   *                               sleeping when the TV switches to another input
+   * What each was before is kept on the box (shul_tv_nosleep_before) and printed. The app applies the same
+   * at every start where the box's commands are on (BoxShell.keepAwake, 1.51+).
+   */
+  async nosleep() {
+    const read = () => ({
+      low_power_standby_enabled: shell("settings get global low_power_standby_enabled"),
+      attentive_timeout: shell("settings get secure attentive_timeout"),
+      sleep_timeout: shell("settings get secure sleep_timeout"),
+      screen_off_timeout: shell("settings get system screen_off_timeout"),
+      stay_on_while_plugged_in: shell("settings get global stay_on_while_plugged_in"),
+      screensaver_enabled: shell("settings get secure screensaver_enabled"),
+      cec_power_control_mode: shell("cmd hdmi_control cec_setting get power_control_mode 2>&1 || true").split(/\n/).pop(),
+      cec_active_source_lost: shell("cmd hdmi_control cec_setting get power_state_change_on_active_source_lost 2>&1 || true").split(/\n/).pop(),
+      standby_now: shell("dumpsys power | grep -E 'mIsEnabled|mSupportedConfig' | head -2 || true").replace(/\s+/g, " ").trim(),
+    });
+    const before = read();
+    console.log("before:", before);
+    if (shell(`settings get global shul_tv_nosleep_before`) === "null") {
+      shell(`settings put global shul_tv_nosleep_before '${JSON.stringify(before).replace(/'/g, "")}'`);
+    }
+    shell(NOSLEEP.join("; "));
+    console.log("after: ", read());
+    console.log("the box does not go to sleep by itself any more (power button and a TV switched off are answered by the app's guard)");
   },
 
   /** The guard (BoardGuard, app 1.43+) lets the box's own screens be for a while: to set it up by hand. */

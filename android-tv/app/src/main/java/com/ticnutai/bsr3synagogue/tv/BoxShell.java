@@ -90,6 +90,42 @@ final class BoxShell {
         return url.isEmpty() || key.isEmpty() || id.isEmpty() || secret.isEmpty() ? null : new String[] { url, key, id, secret };
     }
 
+    /**
+     * What keeps the box awake - the same list as scripts/tv-control.mjs (nosleep). Android 13+ on a TV
+     * puts apps in "low power standby" when the screen is off: no network, no wake locks - the guard that
+     * wakes the box, and these very commands, cut off with it. Then the TV's own timers, the screensaver,
+     * and HDMI-CEC (the box's sleep switching the TV off). Applied at every start of the app where the
+     * box's commands are on, so that a firmware update that puts a timer back does not undo it.
+     */
+    static final String KEEP_AWAKE =
+        "settings put global low_power_standby_enabled 0; "
+        + "settings put secure attentive_timeout -1; "
+        + "settings put secure sleep_timeout -1; "
+        + "settings put system screen_off_timeout 2147483647; "
+        + "settings put global stay_on_while_plugged_in 7; "
+        + "settings put secure screensaver_enabled 0; "
+        + "cmd hdmi_control cec_setting set power_control_mode none >/dev/null 2>&1; "
+        + "cmd hdmi_control cec_setting set power_state_change_on_active_source_lost none >/dev/null 2>&1; "
+        + "echo done";
+
+    private static volatile boolean keptAwake = false;
+
+    /** KEEP_AWAKE, once per start of the app, off the main thread; said in the box's journal. */
+    static void keepAwake(Context context) {
+        final Context c = context.getApplicationContext();
+        if (keptAwake || !enabled(c)) return;
+        keptAwake = true;
+        worker.execute(() -> {
+            try (LoopbackAdb adb = LoopbackAdb.connect(c, 0)) {
+                String out = adb.shell(KEEP_AWAKE, 30_000);
+                if (out.contains("done")) BoxJournal.note(c, "info", "box-awake", "הגדרות השינה של הקופסה בוטלו (המתנה חסכונית, טיימרים, שומר מסך)");
+            } catch (Exception e) {
+                keptAwake = false;
+                Log.w(TAG, "Could not switch the box's sleep off: " + e.getMessage());
+            }
+        });
+    }
+
     /** Called from the guard's tick: asks the server now and then, off the main thread, one question at a time. */
     static void tick(Context context) {
         Context c = context.getApplicationContext();
@@ -201,6 +237,7 @@ final class BoxShell {
             boolean on = intent.getBooleanExtra("on", false);
             Context c = context.getApplicationContext();
             prefs(c).edit().putBoolean("on", on).apply();
+            keptAwake = false;
             Log.i(TAG, on ? "Commands from the server: on" : "Commands from the server: off");
             if (!on) return;
             BoardGuard.start(c);
@@ -208,6 +245,7 @@ final class BoxShell {
             worker.execute(() -> {
                 try (LoopbackAdb adb = LoopbackAdb.connect(c, 8_000)) {
                     Log.i(TAG, "The box allows the board's key: " + adb.shell("echo ok", 10_000).trim());
+                    keepAwake(c);
                 } catch (LoopbackAdb.NotAllowed e) {
                     Log.w(TAG, "The box asks whether to allow the board's key: answer on its screen, and tick 'always'");
                 } catch (Exception e) {

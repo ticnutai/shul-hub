@@ -289,6 +289,8 @@ public class BoardGuard extends Service {
         handler.postDelayed(tick, TICK_MS);
         Log.i(TAG, "Guard started");
         BoxJournal.start(this);
+        // And the box's own sleep switched off, where its command line is open to the app (BoxShell).
+        BoxShell.keepAwake(this);
     }
 
     @Override
