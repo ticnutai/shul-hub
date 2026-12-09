@@ -36,6 +36,8 @@ public class MainActivity extends BridgeActivity {
         Keepalive.schedule(this);
         // And updates itself at night, where Android allows it (AutoUpdate).
         AutoUpdate.start(this);
+        // And comes back to the front when something else takes the screen (BoardGuard).
+        BoardGuard.start(this);
 
         // The board is useless once the panel sleeps, and a TV with no input
         // events sleeps on its own schedule. The web layer also requests a
@@ -113,6 +115,19 @@ public class MainActivity extends BridgeActivity {
     /** What Back did before the page was given the chance to want it. */
     private void defaultBack() {
         super.onBackPressed();
+    }
+
+    /** In front, or not: what the guard looks at (BoardGuard). */
+    @Override
+    public void onStart() {
+        super.onStart();
+        BoardGuard.boardStarted();
+    }
+
+    @Override
+    public void onStop() {
+        BoardGuard.boardStopped();
+        super.onStop();
     }
 
     @Override

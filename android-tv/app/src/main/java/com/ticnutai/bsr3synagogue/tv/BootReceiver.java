@@ -58,6 +58,7 @@ public class BootReceiver extends BroadcastReceiver {
         // Alarms do not survive a reboot; arm both of them again.
         NightlyRestart.schedule(context);
         Keepalive.schedule(context);
+        BoardGuard.start(context);
 
         boolean mayStartFromBackground =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Settings.canDrawOverlays(context);

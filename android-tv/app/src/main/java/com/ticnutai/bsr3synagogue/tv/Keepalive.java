@@ -94,7 +94,10 @@ public class Keepalive extends BroadcastReceiver {
         // (some boxes do, after an update) gets it back here.
         schedule(context);
 
-        if (boardIsShowing()) return;
+        // The guard that keeps the board in front (BoardGuard): started again if the system took it.
+        BoardGuard.start(context);
+
+        if (boardIsShowing(context)) return;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(context)) {
             // Say it rather than fail quietly: this is the one permission that
@@ -129,7 +132,12 @@ public class Keepalive extends BroadcastReceiver {
      * Left out rather than guessed at: opening the board every quarter of an
      * hour over whatever an engineer put on the screen would be worse.
      */
-    private boolean boardIsShowing() {
-        return NightlyRestart.boardCreatedAt != 0;
+    private boolean boardIsShowing(Context context) {
+        if (NightlyRestart.boardCreatedAt == 0) return false;
+        // On a box whose home screen is the board (kiosk) the screen is the board's alone: a board
+        // that runs behind something else is not showing. The guard brings it back within seconds;
+        // this is the same answer a quarter of an hour later, should the guard have been taken too.
+        if (!BoardGuard.boardInFront() && BoardGuard.isHomeScreen(context) && !BoardGuard.paused(context)) return false;
+        return true;
     }
 }

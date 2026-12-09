@@ -30,7 +30,9 @@
  *   node scripts/tv-control.mjs updates                let the app install its own updates
  *   node scripts/tv-control.mjs signage                stop Android's screensaver covering the board
  *   node scripts/tv-control.mjs kiosk                  the board is the home screen: nothing else on the TV (needs app 1.42+)
- *   node scripts/tv-control.mjs unkiosk                the TV's own home screen back
+ *   node scripts/tv-control.mjs unkiosk                the TV's own home screen back, and the apps kiosk switched off
+ *   node scripts/tv-control.mjs lock                   (part of kiosk) every other app on the box switched off
+ *   node scripts/tv-control.mjs pause [minutes]        the guard that brings the board back lets the box be (default 30; 0 ends it)
  *
  * Device: the single device in `adb devices`, or TV_ADB=192.168.33.10:41289.
  * The wireless-debugging port changes when the TV reboots; if nothing is
@@ -45,6 +47,20 @@ import os from "node:os";
 const APP_ID = process.env.TV_APP_ID || "com.ticnutai.bsr3synagogue.tv";
 /** The home screens a TV box comes with, switched off in kiosk mode. */
 const LAUNCHERS = ["com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx", "com.android.tv.launcher"];
+/**
+ * What stays usable on a box that shows only the board (kiosk): the board, the
+ * box's settings (the Wi-Fi), and what Android itself needs to run and to
+ * update the board. Every other app that can be opened from the remote - the
+ * YouTube button put YouTube's welcome screen on a synagogue's wall for hours
+ * (אפי קפיטל, 9.12.2026) - is switched off, and switched on again by `unkiosk`.
+ */
+const KIOSK_KEEP = [
+  /^com\.android\.tv\.settings$/, /^com\.android\.settings$/, /^com\.google\.android\.tv\.settings/,
+  /^com\.android\.vending$/, /^com\.google\.android\.gms$/, /packageinstaller$/, /permissioncontroller$/,
+  /webview/, /^com\.android\.systemui$/, /inputmethod|\.ime$|keyboard/,
+];
+/** Where the box itself remembers what kiosk switched off, for `unkiosk`. */
+const KIOSK_OFF_KEY = "shul_tv_kiosk_off";
 const CDP_PORT = Number(process.env.TV_CDP_PORT || 9222);
 const DEFAULT_APK = "android-tv/app/build/outputs/apk/release/app-release.apk";
 
@@ -396,6 +412,40 @@ const commands = {
     const home = resolve();
     if (!home.startsWith(APP_ID)) die(`the home screen is still ${home}`);
     console.log(`the board is the home screen (${home}); the TV launcher is off`);
+    await commands.lock();
+  },
+
+  /**
+   * Nothing on the box but the board: every other app that can be opened from
+   * the remote (its launcher entries - YouTube, films, the shop's promotions)
+   * is switched off. Part of `kiosk`; undone by `unkiosk`. The box remembers
+   * what was switched off, so only those come back.
+   */
+  async lock() {
+    const launchable = new Set();
+    for (const category of ["android.intent.category.LEANBACK_LAUNCHER", "android.intent.category.LAUNCHER"]) {
+      for (const line of shell(`cmd package query-activities --brief -a android.intent.action.MAIN -c ${category}`).split(/\n/)) {
+        const m = line.trim().match(/^([\w.]+)\//);
+        if (m) launchable.add(m[1]);
+      }
+    }
+    const remembered = () => (shell(`settings get global ${KIOSK_OFF_KEY}`) || "").split(",").filter((x) => /^[\w.]+$/.test(x));
+    const off = new Set(remembered());
+    for (const pkg of launchable) {
+      if (pkg === APP_ID || LAUNCHERS.includes(pkg) || KIOSK_KEEP.some((re) => re.test(pkg))) continue;
+      const out = shell(`pm disable-user --user 0 ${pkg} 2>&1 || true`);
+      if (/disabled-user|new state: disabled/.test(out)) {
+        off.add(pkg);
+        console.log(`  off: ${pkg}`);
+      } else console.log(`  could not switch off ${pkg}: ${out.split(/\n/).pop()}`);
+    }
+    shell(`settings put global ${KIOSK_OFF_KEY} "${[...off].join(",")}"`);
+    console.log(`${off.size} apps are off; only the board (and the box's settings) can be opened`);
+  },
+
+  /** The guard (BoardGuard, app 1.43+) lets the box's own screens be for a while: to set it up by hand. */
+  async pause(minutes = "30") {
+    console.log(shell(`am broadcast -n ${APP_ID}/.GuardPause -a ${APP_ID}.GUARD_PAUSE --ei minutes ${Number(minutes) || 0}`).split(/\n/).pop());
   },
 
   async unkiosk() {
@@ -403,7 +453,11 @@ const commands = {
       if (shell(`pm list packages ${launcher}`).includes(`package:${launcher}`)) shell(`pm enable --user 0 ${launcher}`);
     }
     shell(`cmd role remove-role-holder android.app.role.HOME ${APP_ID}`);
-    console.log("the TV's own home screen is back");
+    // The apps kiosk switched off (lock), and only those.
+    const off = (shell(`settings get global ${KIOSK_OFF_KEY}`) || "").split(",").filter((x) => /^[\w.]+$/.test(x));
+    for (const pkg of off) shell(`pm enable --user 0 ${pkg} 2>&1 || true`);
+    shell(`settings delete global ${KIOSK_OFF_KEY}`);
+    console.log(`the TV's own home screen is back${off.length ? `, and ${off.length} apps with it` : ""}`);
   },
 
   async setup() {

@@ -24,6 +24,7 @@ import { LookThumb } from "./LookThumb";
 import type { TvConfig } from "./config";
 import { applyDesign } from "./designs";
 import type { RemoteKit } from "./remoteKits";
+import { canOpenBoxSettings, openBoxSettings } from "./apkUpdate";
 
 export type MenuState = "closed" | "open";
 
@@ -64,6 +65,8 @@ interface Props {
 type Row =
   | { kind: "community"; community: CommunityChoice }
   | { kind: "look" }
+  /** The box's own settings (the Wi-Fi): the only way to them on a box that shows nothing but the board. */
+  | { kind: "settings" }
   | { kind: "close" };
 
 /** How long the second OK is waited for. */
@@ -208,6 +211,7 @@ export function ScreenMenu({
     ...(canSwitch ? communities ?? [] : []).map((community) => ({ kind: "community" as const, community })),
     // The kits are worn on the synagogue's screens: not from a screen that belongs to none yet.
     ...(unpaired === null ? [{ kind: "look" as const }] : []),
+    ...(canOpenBoxSettings() ? [{ kind: "settings" as const }] : []),
     // A way out that needs nothing but the arrows and OK.
     //
     // The obvious way out is Back, and on this hardware Back never reaches
@@ -356,6 +360,10 @@ export function ScreenMenu({
             if (!e.repeat) wear();
             break;
           }
+          if (row.kind === "settings") {
+            if (!e.repeat && openBoxSettings()) onClose();
+            break;
+          }
           if (row.community.id === currentCommunity) {
             onClose();
             break;
@@ -470,6 +478,14 @@ export function ScreenMenu({
               return (
                 <li key="close" className={`tv-menu-row is-close${active ? " is-active" : ""}`}>
                   <span>סגירה</span>
+                </li>
+              );
+            }
+            if (row.kind === "settings") {
+              return (
+                <li key="settings" className={`tv-menu-row${active ? " is-active" : ""}`} data-testid="screen-menu-settings">
+                  <span>הגדרות המכשיר (רשת אלחוטית)</span>
+                  <span className="tv-menu-value">הלוח חוזר לבד אחרי רבע שעה</span>
                 </li>
               );
             }

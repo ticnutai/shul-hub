@@ -80,6 +80,31 @@ final class NativeBridge {
         }
     }
 
+    /**
+     * The box's own screens let be for so many minutes (BoardGuard): asked from the board's menu
+     * before somebody goes to the Wi-Fi settings. 0 ends it.
+     */
+    @JavascriptInterface
+    public boolean pauseGuard(int minutes) {
+        BoardGuard.pause(activity, minutes);
+        return true;
+    }
+
+    /** The box's settings (the Wi-Fi), with the guard paused for a quarter of an hour so they can be used. */
+    @JavascriptInterface
+    public boolean openSettings() {
+        try {
+            BoardGuard.pause(activity, 15);
+            android.content.Intent settings = new android.content.Intent(android.provider.Settings.ACTION_SETTINGS);
+            settings.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(settings);
+            return true;
+        } catch (Exception e) {
+            BoardGuard.pause(activity, 0);
+            return false;
+        }
+    }
+
     private void emit(String type, String key, Object value) {
         try {
             JSONObject detail = new JSONObject();

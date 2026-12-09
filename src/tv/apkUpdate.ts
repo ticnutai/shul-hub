@@ -38,6 +38,10 @@ export interface ShulTvNative {
   install(): string;
   /** From app 1.38: check, fetch and install now (AutoUpdate). */
   installNow?(): boolean;
+  /** From app 1.43: the guard that brings the board back lets the box be for so many minutes (BoardGuard). */
+  pauseGuard?(minutes: number): boolean;
+  /** From app 1.43: the box's own settings (the Wi-Fi), the guard paused for a quarter of an hour. */
+  openSettings?(): boolean;
 }
 
 /** What the app says about itself, for the admin (version, silent updates). */
@@ -66,6 +70,16 @@ export function nativeAppInfo(): NativeAppInfo | null {
 export function installUpdateNow(): boolean {
   const n = nativeBridge();
   return Boolean(n?.installNow?.());
+}
+
+/** Whether this app can open the box's settings from the board (app 1.43+). */
+export function canOpenBoxSettings(): boolean {
+  return typeof nativeBridge()?.openSettings === "function";
+}
+
+/** The box's settings - the Wi-Fi - with the guard paused so they can be used. */
+export function openBoxSettings(): boolean {
+  return Boolean(nativeBridge()?.openSettings?.());
 }
 
 function nativeBridge(): ShulTvNative | null {
