@@ -108,6 +108,36 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 /*
+                 * The page itself can load and its scripts not: the website's board page is an empty root and one
+                 * script, and a connection cut while that script (or a file it imports) is downloading - a new
+                 * version, not in the cache yet - leaves the wall dark-blue, with none of the board's code there
+                 * to ever try again. A minute after the website's page finished loading, the board is asked
+                 * whether anything was drawn; an empty page counts as a page that did not load.
+                 */
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    super.onPageFinished(view, url);
+                    try {
+                        armStartCheck(view, url);
+                    } catch (Throwable t) {
+                        android.util.Log.w("ShulHubTvBoard", "Could not arm the board's start check: " + t.getMessage());
+                    }
+                }
+
+                // A new page started loading (a reload, a move to a new version): the check armed for the
+                // previous page is not asked of this half-loaded one; its own onPageFinished arms a fresh one.
+                @Override
+                public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                    super.onPageStarted(view, url, favicon);
+                    try {
+                        startCheckSeq += 1;
+                        startCheck.removeCallbacksAndMessages(null);
+                    } catch (Throwable t) {
+                        android.util.Log.w("ShulHubTvBoard", "Could not cancel the board's start check: " + t.getMessage());
+                    }
+                }
+
+                /*
                  * The page's renderer died (out of memory, or a crash of its own). Unhandled, Android takes the whole
                  * app down with it - the guard and the journal too (Capacitor answers "not handled" when no plugin
                  * claims it). Handled: written down, and the board opened afresh in a new screen with a new WebView.
@@ -183,8 +213,55 @@ public class MainActivity extends BridgeActivity {
     /** A page of the website that did not load: the board's own copy instead, told that the move just failed. */
     private void backToOwnCopy(WebView view, WebResourceRequest request, int code, boolean http) {
         try {
-            if (request == null || !request.isForMainFrame() || getBridge() == null) return;
+            if (request == null || !request.isForMainFrame()) return;
             String host = request.getUrl() == null ? null : request.getUrl().getHost();
+            JSONObject d = new JSONObject().put("code", code).put("host", host).put("http", http);
+            ownCopyInstead(view, host, http ? "השרת החזיר שגיאה" : "אין חיבור לשרת", d);
+        } catch (Exception e) {
+            android.util.Log.w("ShulHubTvBoard", "Could not go back to the board's own copy: " + e.getMessage());
+        }
+    }
+
+    private final Handler startCheck = new Handler(Looper.getMainLooper());
+    /** Which page load the pending start check belongs to; a newer load (or a dead page) makes it stale. */
+    private int startCheckSeq = 0;
+
+    /** A minute after a page of the website finished loading: was the board drawn at all? (onPageFinished) */
+    private void armStartCheck(WebView view, String url) {
+        int seq = ++startCheckSeq;
+        startCheck.removeCallbacksAndMessages(null);
+        String host = null;
+        try {
+            host = url == null ? null : android.net.Uri.parse(url).getHost();
+        } catch (Throwable ignored) { /* not an address */ }
+        // The copy in the APK (and about:blank during the rest) is not checked: there is nowhere further back.
+        if (host == null || "localhost".equals(host)) return;
+        final String checkedHost = host;
+        startCheck.postDelayed(() -> {
+            try {
+                if (seq != startCheckSeq || isFinishing() || isDestroyed()) return;
+                view.evaluateJavascript(
+                    "(function(){var r=document.getElementById('root');return !!(r&&r.childElementCount);})()",
+                    drawn -> {
+                        try {
+                            if (seq != startCheckSeq || isFinishing() || isDestroyed()) return;
+                            if (!"false".equals(drawn)) return;
+                            JSONObject d = new JSONObject().put("code", 0).put("host", checkedHost).put("http", false).put("empty", true);
+                            ownCopyInstead(view, checkedHost, "הדף נשאר ריק, כנראה חלק מהקבצים שלו לא הגיעו", d);
+                        } catch (Throwable t) {
+                            android.util.Log.w("ShulHubTvBoard", "Could not act on the board's start check: " + t.getMessage());
+                        }
+                    });
+            } catch (Throwable t) {
+                android.util.Log.w("ShulHubTvBoard", "Could not check that the board started: " + t.getMessage());
+            }
+        }, 60_000L);
+    }
+
+    /** The website's board is not on the wall (why, in Hebrew): the board's own copy instead, told that the move just failed. */
+    private void ownCopyInstead(WebView view, String host, String why, JSONObject d) {
+        try {
+            if (getBridge() == null) return;
             // The copy in the APK itself is all there is: nowhere further back to go.
             if (host == null || "localhost".equals(host)) return;
             long now = SystemClock.elapsedRealtime();
@@ -197,9 +274,8 @@ public class MainActivity extends BridgeActivity {
                 int more = ownCopyUnsaid;
                 ownCopySaidAt = now;
                 ownCopyUnsaid = 0;
-                JSONObject d = new JSONObject().put("code", code).put("host", host).put("http", http);
-                BoxJournal.note(this, "warn", "box-page", "הלוח מהאתר לא נטען (" + (http ? "השרת החזיר שגיאה" : "אין חיבור לשרת")
-                    + "); הקופסה חזרה לעותק של הלוח שבתוכה" + (more > 0 ? " (קרה עוד " + more + " פעמים מאז הפעם הקודמת)" : ""), d, 0);
+                BoxJournal.note(this, "warn", "box-page", "הלוח מהאתר לא נטען (" + why
+                    + "); הקופסה חזרה לעותק של הלוח שבתוכה" + (more > 0 ? " (קרה עוד " + JournalStore.times(more) + " מאז הפעם הקודמת)" : ""), d, 0);
             }
             String own = getBridge().getLocalUrl() + "/?after-failed-move=" + System.currentTimeMillis();
             android.util.Log.w("ShulHubTvBoard", "The website's board did not load (" + host + "); back to the board's own copy");
@@ -218,7 +294,8 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * The renderer is gone: written down (synced), the dead WebView taken off the screen and destroyed, and
-     * the board opened again in a new screen - the same path the nightly restart takes. At the third death
+     * the board opened again in a new screen - the same path the nightly restart takes (or, where the guard
+     * would leave the board behind something else, rebuilt in place behind it). At the third death
      * in half an hour the board is let be for 10 minutes: this screen stays in front, dark, and opens the
      * page again itself when the time is over (restThenReload; the guard and the quarter-hour check hold
      * back meanwhile).
@@ -255,11 +332,29 @@ public class MainActivity extends BridgeActivity {
         } else {
             p.edit().putString("renderer_deaths", kept.toString()).putString("renderer_boot", boot).apply();
         }
-        JSONObject d = new JSONObject().put("didCrash", crashed).put("priority", priority).put("host", host).put("recent", recent).put("backoff", backoff);
+        // The dead page is not asked whether it started (armStartCheck).
+        startCheckSeq += 1;
+        startCheck.removeCallbacksAndMessages(null);
+        // Brought to the front only where the guard would bring it itself: not over the settings while the
+        // guard is paused, not over another app on a box whose home screen is not the board - and not as a
+        // start from the background that Android may refuse silently, leaving this screen with no page.
+        // Elsewhere the board is rebuilt in place, behind whatever is in front.
+        boolean front = BoardGuard.boardInFront() || (BoardGuard.isHomeScreen(this) && !BoardGuard.paused(this));
+        // With the screen off nothing is in front of the board: it is only not shown, so the line says so
+        // rather than "behind what is shown now".
+        boolean screenOn = true;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null) screenOn = pm.isInteractive();
+        } catch (Throwable ignored) { /* not known: taken as on */ }
+        JSONObject d = new JSONObject().put("didCrash", crashed).put("priority", priority).put("host", host).put("recent", recent).put("backoff", backoff).put("front", front).put("screenOn", screenOn);
         String when = JournalStore.hhmm(System.currentTimeMillis());
         BoxJournal.note(this, "error", "box-renderer", backoff
-            ? "הדף של הלוח קרס " + recent + " פעמים בחצי שעה; הוא ייפתח שוב בעוד 10 דקות"
-            : "הדף של הלוח קרס ב-" + when + " (" + (crashed ? "הוא קרס מעצמו" : "המערכת סגרה אותו כי נגמר הזיכרון בקופסה") + "). האפליקציה פתחה את הלוח מחדש",
+            ? "הדף של הלוח קרס " + JournalStore.times(recent) + " בחצי שעה; הוא ייפתח שוב בעוד 10 דקות"
+            : "הדף של הלוח קרס ב-" + when + " (" + (crashed ? "הוא קרס מעצמו" : "המערכת סגרה אותו כי נגמר הזיכרון בקופסה") + "). "
+                + (front ? "האפליקציה פתחה את הלוח מחדש על המסך"
+                    : screenOn ? "האפליקציה בנתה את הלוח מחדש מאחורי מה שמוצג עכשיו"
+                    : "האפליקציה בנתה את הלוח מחדש בזמן שהמסך כבוי"),
             d, JournalStore.PIN | JournalStore.SYNC);
         try {
             if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
@@ -275,6 +370,10 @@ public class MainActivity extends BridgeActivity {
                 setContentView(dark);
             } catch (Throwable ignored) { /* the dead page is off the screen already */ }
             restThenReload();
+            return;
+        }
+        if (!front) {
+            recreate();
             return;
         }
         Intent launch = new Intent(this, MainActivity.class);
@@ -345,6 +444,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         rest.removeCallbacksAndMessages(null);
+        startCheck.removeCallbacksAndMessages(null);
         // During the nightly restart the new screen is created before the old
         // one is destroyed; only clear the mark if it is still ours.
         if (NightlyRestart.boardCreatedAt == createdAt) NightlyRestart.boardCreatedAt = 0;

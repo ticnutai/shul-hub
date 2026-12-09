@@ -17,6 +17,7 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -43,7 +44,12 @@ final class BoxEvidence {
 
     private static final String TAG = "ShulHubTvEvidence";
     private static final int TIMEOUT_MS = 20_000;
-    private static final int MAX_OUT = 6_000;
+    /**
+     * The room "raw" has in a line's details, as the journal counts it (JSON-escaped UTF-8 bytes): the journal
+     * keeps details to 3000 bytes (JournalStore.MAX_DETAILS) and cuts "raw" from its end beyond that, which would
+     * drop the newest log lines clip keeps. 2200 leaves the story's other fields and the journal's own their room.
+     */
+    private static final int RAW_BYTES = 2_200;
     private static final int DAY_BUDGET = 40;
     private static final long SETTINGS_EVERY_MS = 6 * 60 * 60_000L;
 
@@ -56,19 +62,39 @@ final class BoxEvidence {
     private static int netToday = 0;
     private static volatile boolean noShellSleepSaid = false, noUsageSaid = false;
     private static volatile long settingsAt = 0;
+    private static volatile long injectedWakeEl = 0;
+    private static volatile boolean injectedWakeByApp = false;
+    /** How long after a pressed KEYCODE_WAKEUP of our own a key wake is put down to it. */
+    private static final long INJECTED_WAKE_MS = 20_000L;
+    /** The command line's settings, read only through the shell (kept from the last read when a read fails). */
+    private static final String[] SHELL_SETTINGS = { "attentiveTimeout", "sleepTimeout", "screensaver", "cecPowerControl", "vpnLockdown" };
 
     private BoxEvidence() {}
 
+    /**
+     * Just before KEYCODE_WAKEUP is pressed on the box's command line - by the app itself (BoardGuard) or by a
+     * command from afar (BoxShell) - so the wake that follows is not told as someone at the remote.
+     */
+    static void injectedWake(boolean byApp) {
+        injectedWakeByApp = byApp;
+        injectedWakeEl = SystemClock.elapsedRealtime();
+    }
+
     /* ------------------------------------------------------------- budget -- */
 
-    /** May a story of this kind run now? Counted against the day's budget; a skipped one is counted for the next. */
-    private static synchronized boolean allow(String which, long minGapMs) {
+    /** A new day starts the day's budget and the network's count afresh. Only under the class lock. */
+    private static void rollDay() {
         String today = new java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(new java.util.Date());
         if (!today.equals(dayKey)) {
             dayKey = today;
             dayCount = 0;
             netToday = 0;
         }
+    }
+
+    /** May a story of this kind run now? Counted against the day's budget; a skipped one is counted for the next. */
+    private static synchronized boolean allow(String which, long minGapMs) {
+        rollDay();
         long now = SystemClock.elapsedRealtime();
         Long last = lastRun.get(which);
         if ((last != null && now - last < minGapMs) || dayCount >= DAY_BUDGET) {
@@ -81,16 +107,47 @@ final class BoxEvidence {
         return true;
     }
 
+    /** A network snapshot: at most every 5 minutes and 12 a day, the day rolled over here too (no other story may run for days). */
+    private static synchronized boolean allowNet() {
+        rollDay();
+        if (netToday >= 12) return false;
+        if (!allow("net", 5 * 60_000L)) return false;
+        netToday += 1;
+        return true;
+    }
+
     private static synchronized int takeSkipped(String which) {
         Integer n = skipped.remove(which);
         return n == null ? 0 : n;
     }
 
+    /** The whole output (LoopbackAdb already caps it): read in full, clipped only where it is kept (clip). */
     private static String shell(Context c, String cmd) throws Exception {
         try (LoopbackAdb adb = LoopbackAdb.connect(c, 0)) {
-            String out = adb.shell(cmd, TIMEOUT_MS);
-            return out.length() > MAX_OUT ? out.substring(out.length() - MAX_OUT) : out;
+            return adb.shell(cmd, TIMEOUT_MS);
         }
+    }
+
+    /**
+     * Raw output for a line's details: its head (the power fields, a third) and its tail (the newest log, the rest),
+     * cut in the middle to RAW_BYTES as the journal counts them, so the journal never has to cut its end.
+     */
+    private static String clip(String raw) {
+        if (raw == null) return null;
+        int size = jsonBytes(raw);
+        if (size <= RAW_BYTES) return raw;
+        int keep = (int) ((long) raw.length() * RAW_BYTES / size);
+        while (true) {
+            int head = keep / 3;
+            String out = raw.substring(0, head) + "\n...\n" + raw.substring(raw.length() - (keep - head));
+            if (keep <= 0 || jsonBytes(out) <= RAW_BYTES) return out;
+            keep = keep * 9 / 10;
+        }
+    }
+
+    /** A string's size in a line's details: JSON-escaped (newlines, quotes, slashes) and in UTF-8 bytes. */
+    private static int jsonBytes(String s) {
+        return JSONObject.quote(s).getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static void run(Runnable r) {
@@ -128,8 +185,24 @@ final class BoxEvidence {
         if (r.contains("power_button") || r.contains("power button") || r.contains("powerkey")) return "לחיצה על כפתור ההדלקה בשלט";
         if (r.contains("application")) return "אפליקציה העירה את הקופסה (בדרך כלל האפליקציה של הלוח עצמה)";
         if (r.contains("plugged")) return "חיבור לחשמל";
-        if (r.contains("wake_key") || r.contains("key") || r.contains("gesture")) return "לחיצה בשלט";
+        // A pressed KEYCODE_WAKEUP (the app's own, or a command from afar) reads the same: see wakeStory.
+        if (r.contains("wake_key") || r.contains("key") || r.contains("gesture")) return KEY_WAKE_HE;
         return "סיבה שהמערכת לא פירטה";
+    }
+
+    private static final String KEY_WAKE_HE = "לחיצה על מקש בשלט, או לחיצה מדומה על השלט";
+
+    /**
+     * A key wake just after our own pressed KEYCODE_WAKEUP: whose it was, or "" when it was not ours. Measured from
+     * the press to the screen coming on (screenOnEl), not to the end of the dump, which may wait behind other reads.
+     */
+    private static String injectedWakeHe(String raw, long screenOnEl) {
+        if (!KEY_WAKE_HE.equals(wakeReasonHe(raw))) return "";
+        long at = injectedWakeEl;
+        if (at == 0 || at > screenOnEl || screenOnEl - at > INJECTED_WAKE_MS) return "";
+        return injectedWakeByApp
+            ? "האפליקציה של הלוח העירה אותה (לחיצה מדומה על השלט)"
+            : "פקודה מרחוק העירה אותה (לחיצה מדומה על השלט)";
     }
 
     private static final String POWER_DUMP =
@@ -158,14 +231,37 @@ final class BoxEvidence {
         return "";
     }
 
-    /** Low power standby as the box's dump says it right now: "פעילה" / "לא פעילה" / "" (not known). */
+    /** A dump line's "true"/"false" for exactly one of these keys (so mIsInteractive is not mIsActive), else null. */
+    private static Boolean dumpFlag(String raw, String... keys) {
+        for (String line : raw.split("\n")) {
+            String low = line.trim().toLowerCase(Locale.US);
+            for (String k : keys) {
+                if (!low.startsWith(k + "=")) continue;
+                String v = low.substring(k.length() + 1).trim();
+                if (v.startsWith("true")) return Boolean.TRUE;
+                if (v.startsWith("false")) return Boolean.FALSE;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Low power standby as the box's dump says it: switched on or not first, and whether it already acts only
+     * beside it (at the screen going off it is on but not acting yet) - "פעילה" / "מופעלת (עוד לא נכנסה לפעולה)" /
+     * "מופעלת" / "כבויה" / "" (not known).
+     */
     private static String lpsActiveHe(String raw) {
-        String low = raw.toLowerCase(Locale.US);
-        if (low.contains("misactive=true") || low.contains("active=true")) return "פעילה";
-        if (low.contains("misactive=false") || low.contains("active=false")) return "לא פעילה";
-        if (low.contains("menabled=true") || low.contains("enabled=true")) return "מופעלת";
-        if (low.contains("menabled=false") || low.contains("enabled=false")) return "כבויה";
+        Boolean enabled = dumpFlag(raw, "misenabled", "menabled");
+        Boolean active = dumpFlag(raw, "misactive");
+        if (Boolean.FALSE.equals(enabled)) return "כבויה";
+        if (Boolean.TRUE.equals(active)) return "פעילה";
+        if (Boolean.TRUE.equals(enabled)) return Boolean.FALSE.equals(active) ? "מופעלת (עוד לא נכנסה לפעולה)" : "מופעלת";
         return "";
+    }
+
+    /** Is low power standby switched on, by its words above (acting means switched on)? */
+    private static boolean lpsOn(String he) {
+        return "פעילה".equals(he) || he.startsWith("מופעלת");
     }
 
     private static String lpsHe(Context c, String raw) {
@@ -209,11 +305,13 @@ final class BoxEvidence {
             String lps = lpsHe(c, raw.contains("---lps") ? raw.substring(raw.indexOf("---lps"), raw.contains("---hdmi") ? raw.indexOf("---hdmi") : raw.length()) : "");
             int more = takeSkipped("sleep");
             try {
-                JSONObject d = new JSONObject().put("reason", reason).put("reasonHe", he).put("lps", lps.equals("פעילה") || lps.equals("מופעלת"))
-                    .put("raw", raw);
+                // "lps" is switched on, as on every other line; whether it already acts goes beside it.
+                JSONObject d = new JSONObject().put("reason", reason).put("reasonHe", he).put("lps", lpsOn(lps))
+                    .put("lpsActive", "פעילה".equals(lps)).put("raw", clip(raw));
                 if (more > 0) d.put("skippedBefore", more);
                 BoxJournal.noteAt(c, "warn", "box-sleep-reason", "הקופסה נרדמה ב-" + JournalStore.hhmmss(atWall) + ". הסיבה לפי המערכת: " + he
-                    + ". המתנה חסכונית: " + lps + (more > 0 ? " (ולפני כן נרדמה עוד " + more + " פעמים שלא נבדקו)" : ""),
+                    + ". המתנה חסכונית: " + lps
+                    + (more == 1 ? " (ולפני כן נרדמה עוד פעם אחת שלא נבדקה)" : more > 1 ? " (ולפני כן נרדמה עוד " + JournalStore.times(more) + " שלא נבדקו)" : ""),
                     d, JournalStore.PIN, atWall);
             } catch (Exception ignored) {
                 // Nothing said.
@@ -225,6 +323,8 @@ final class BoxEvidence {
     static void wakeStory(Context context) {
         final Context c = context.getApplicationContext();
         if (!BoxShell.enabled(c) || !allow("wake", 10 * 60_000L)) return;
+        // When the screen came on, before the dump and anything queued ahead of it.
+        final long screenOnEl = SystemClock.elapsedRealtime();
         run(() -> {
             String raw;
             try {
@@ -233,10 +333,12 @@ final class BoxEvidence {
                 return;
             }
             String reason = field(raw, "mLastGlobalWakeReason", "mLastWakeReason", "LastGlobalWakeReason", "LastWakeReason");
-            String he = wakeReasonHe(reason);
+            // A key wake right after our own KEYCODE_WAKEUP was no one at the remote.
+            String ours = injectedWakeHe(reason, screenOnEl);
+            String he = ours.isEmpty() ? wakeReasonHe(reason) : ours;
             try {
                 BoxJournal.note(c, "info", "box-wake-reason", "הקופסה התעוררה. הסיבה לפי המערכת: " + he,
-                    new JSONObject().put("reason", reason).put("reasonHe", he).put("raw", raw), 0);
+                    new JSONObject().put("reason", reason).put("reasonHe", he).put("injected", !ours.isEmpty()).put("raw", clip(raw)), 0);
             } catch (Exception ignored) {
                 // Nothing said.
             }
@@ -283,7 +385,7 @@ final class BoxEvidence {
         run(() -> {
             String raw;
             try {
-                raw = shell(c, "dumpsys power | grep -iE 'mWakefulness=|mIsActive|LastGlobalSleepReason|LastSleepReason' | head -8; " + LOG_DUMP);
+                raw = shell(c, "dumpsys power | grep -iE 'mWakefulness=|mIsActive=|mIsEnabled=|LastGlobalSleepReason|LastSleepReason' | head -10; " + LOG_DUMP);
             } catch (Throwable t) {
                 return;
             }
@@ -292,7 +394,7 @@ final class BoxEvidence {
                 BoxJournal.note(c, "info", "box-history", story.isEmpty()
                     ? "מערכת הקופסה לא רשמה דבר מיוחד סביב ההפסקה"
                     : "מה מערכת הקופסה רשמה סביב ההפסקה: " + story,
-                    new JSONObject().put("from", JournalStore.iso(fromWall)).put("lps", lpsActiveHe(raw)).put("raw", raw), 0);
+                    new JSONObject().put("from", JournalStore.iso(fromWall)).put("lps", lpsHe(c, raw)).put("raw", clip(raw)), 0);
             } catch (Exception ignored) {
                 // Nothing said.
             }
@@ -339,7 +441,7 @@ final class BoxEvidence {
             String he = bootReasonHe(reason);
             try {
                 BoxJournal.note(c, "info", "box-start", "סיבת ההדלקה לפי מערכת הקופסה: " + he,
-                    new JSONObject().put("bootReason", reason).put("bootReasonHe", he).put("raw", raw), JournalStore.PIN);
+                    new JSONObject().put("bootReason", reason).put("bootReasonHe", he).put("raw", clip(raw)), JournalStore.PIN);
             } catch (Exception ignored) {
                 // Nothing said.
             }
@@ -361,14 +463,7 @@ final class BoxEvidence {
     /** On a change of the network (NetWatch): how the box's own system sees its links, at most every 5 minutes and 12 a day. */
     static void netSnapshot(Context context, String why) {
         final Context c = context.getApplicationContext();
-        if (!BoxShell.enabled(c)) return;
-        synchronized (BoxEvidence.class) {
-            if (netToday >= 12) return;
-        }
-        if (!allow("net", 5 * 60_000L)) return;
-        synchronized (BoxEvidence.class) {
-            netToday += 1;
-        }
+        if (!BoxShell.enabled(c) || !allowNet()) return;
         run(() -> {
             String raw;
             try {
@@ -392,7 +487,7 @@ final class BoxEvidence {
             }
             try {
                 BoxJournal.note(c, "info", "box-net-snapshot", "מצב הרשת לפי מערכת הקופסה" + (parts.isEmpty() ? ": לא ידוע" : ": " + String.join("; ", parts)),
-                    new JSONObject().put("why", why).put("raw", raw), 0);
+                    new JSONObject().put("why", why).put("raw", clip(raw)), 0);
             } catch (Exception ignored) {
                 // Nothing said.
             }
@@ -456,7 +551,9 @@ final class BoxEvidence {
                 Log.w(TAG, "Settings not read: " + t.getMessage());
             }
             String raw = "";
-            if (BoxShell.enabled(c)) {
+            boolean shellOk = false;
+            boolean shellOn = BoxShell.enabled(c);
+            if (shellOn) {
                 try {
                     raw = shell(c, "echo a=$(settings get secure attentive_timeout); echo s=$(settings get secure sleep_timeout); "
                         + "echo d=$(settings get secure screensaver_enabled); echo l=$(settings get global low_power_standby_enabled); "
@@ -477,6 +574,7 @@ final class BoxEvidence {
                             default: break;
                         }
                     }
+                    shellOk = true;
                 } catch (Throwable t) {
                     Log.w(TAG, "Shell settings not read: " + t.getMessage());
                 }
@@ -484,6 +582,13 @@ final class BoxEvidence {
             try {
                 SharedPreferences prefs = c.getSharedPreferences(JournalStore.PREFS, Context.MODE_PRIVATE);
                 JSONObject before = new JSONObject(prefs.getString("settings_seen", "{}"));
+                if (shellOn && !shellOk) {
+                    // A failed read is no change: last time's values stand (not in `items`, so never a "changed" line),
+                    // or the next good read would tell every one of them as changed.
+                    for (String k : SHELL_SETTINGS) {
+                        if (before.has(k)) v.put(k, before.opt(k));
+                    }
+                }
                 String hash = String.valueOf(v.toString().hashCode());
                 // Forced or not, a line only for a change: `force` only runs it outside the 6-hour round.
                 if (hash.equals(prefs.getString("settings_hash", ""))) return;
@@ -494,7 +599,7 @@ final class BoxEvidence {
                 prefs.edit().putString("settings_hash", hash).putString("settings_seen", v.toString()).apply();
                 if (!changed.isEmpty()) {
                     BoxJournal.note(c, "info", "box-settings", (before.length() == 0 ? "הגדרות הקופסה: " : "הגדרות הקופסה השתנו: ") + String.join("; ", changed),
-                        new JSONObject().put("values", v).put("raw", raw), 0);
+                        new JSONObject().put("values", v).put("raw", clip(raw)), 0);
                 }
                 if ("1".equals(v.optString("vpnLockdown")) && !"1".equals(before.optString("vpnLockdown"))) {
                     BoxJournal.note(c, "warn", "box-settings", "שימו לב: הקופסה מוגדרת לחסום את כל האינטרנט כשהרשת הפרטית נופלת", null, 0);

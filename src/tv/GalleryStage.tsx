@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { galleryGroups, galleryLayout, type Gallery, type GalleryPicture } from './galleries';
 
 /**
@@ -11,10 +11,24 @@ export function GalleryStage({ gallery: g, foot = 0, paused = false, corner = fa
   const groups = useMemo(() => galleryGroups(g), [g]);
   const layout = galleryLayout(g);
   const [turn, setTurn] = useState(0);
+  // The time the collage on show had already had when the board was held: on going on, only the rest of
+  // it - as the board's own turn goes on from where it stood (TvApp). Started afresh, the last collage
+  // came up a second before the page changed, or not at all after a few holds.
+  const spent = useRef(0);
   useEffect(() => {
     if (paused || groups.length < 2) return;
-    const id = window.setInterval(() => setTurn((t) => (t + 1) % groups.length), g.seconds * 1000);
-    return () => window.clearInterval(id);
+    const each = g.seconds * 1000;
+    let started = Date.now() - Math.min(spent.current, each);
+    let id = window.setTimeout(function next() {
+      spent.current = 0;
+      started = Date.now();
+      setTurn((t) => (t + 1) % groups.length);
+      id = window.setTimeout(next, each);
+    }, Math.max(0, each - spent.current));
+    return () => {
+      window.clearTimeout(id);
+      spent.current = Math.min(each, Math.max(0, Date.now() - started));
+    };
   }, [paused, groups.length, g.seconds]);
   const group = groups[turn % Math.max(1, groups.length)] ?? [];
   if (!group.length) return null;
@@ -30,21 +44,39 @@ export function GalleryStage({ gallery: g, foot = 0, paused = false, corner = fa
       {g.title && <h2 className="tv-gallery-title">{g.title}</h2>}
       <div key={turn} className={`tv-gallery-grid is-${layout}`}>
         {group.map((p, i) => (
-          <Picture key={`${turn}:${i}`} picture={p} gallery={g} style={layout === 'scatter' ? SCATTER[i % SCATTER.length] : undefined} />
+          <Picture key={`${turn}:${i}`} picture={p} gallery={g} style={layout === 'scatter' ? scatterAt(group.length, i) : undefined} />
         ))}
       </div>
     </div>
   );
 }
 
-/** Where each picture of the scattered collage lies, and how it leans: left, top, width, height (percent), turn (degrees). */
-const SCATTER: CSSProperties[] = [
-  [35, 6, 30, 50, -2],
-  [5, 9, 29, 42, -6],
-  [66, 11, 29, 42, 5],
-  [13, 50, 32, 44, 4],
-  [55, 49, 32, 45, -4],
-].map(([left, top, width, height, turn], i) => ({
+/**
+ * Where each picture of the scattered collage lies, and how it leans: left, top, width, height (percent), turn (degrees).
+ * Its own places for a screen of three or four pictures (galleryLayout keeps the scatter for them): the first
+ * three of the five all lay in the upper half, and the lower half of the board was left bare.
+ */
+const SCATTER_PLACES: Record<number, number[][]> = {
+  3: [
+    [33, 5, 34, 52, -2],
+    [6, 44, 32, 46, -5],
+    [62, 46, 32, 46, 5],
+  ],
+  4: [
+    [6, 6, 34, 44, -4],
+    [58, 8, 34, 44, 4],
+    [10, 50, 34, 44, 3],
+    [54, 48, 34, 45, -4],
+  ],
+  5: [
+    [35, 6, 30, 50, -2],
+    [5, 9, 29, 42, -6],
+    [66, 11, 29, 42, 5],
+    [13, 50, 32, 44, 4],
+    [55, 49, 32, 45, -4],
+  ],
+};
+const scatterStyles = (places: number[][]): CSSProperties[] => places.map(([left, top, width, height, turn], i) => ({
   position: 'absolute',
   left: `${left}%`,
   top: `${top}%`,
@@ -53,6 +85,11 @@ const SCATTER: CSSProperties[] = [
   transform: `rotate(${turn}deg)`,
   zIndex: i === 0 ? 5 : 1,
 }));
+const SCATTER: Record<number, CSSProperties[]> = Object.fromEntries(Object.entries(SCATTER_PLACES).map(([n, places]) => [n, scatterStyles(places)]));
+const scatterAt = (count: number, i: number): CSSProperties => {
+  const places = SCATTER[count] ?? SCATTER[5];
+  return places[i % places.length];
+};
 
 function Picture({ picture: p, gallery: g, style }: { picture: GalleryPicture; gallery: Gallery; style?: CSSProperties }) {
   const fit = p.fit ?? g.fit;

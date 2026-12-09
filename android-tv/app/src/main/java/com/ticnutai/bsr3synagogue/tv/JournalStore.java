@@ -16,6 +16,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -51,8 +52,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *     before anything else is done; a rewrite goes to a side file that is synced and renamed over the old
  *     one, never deleted first; a torn last line is skipped, not the whole file;
  *   - every line carries an id the server keeps (tv_events.client_id), so a batch that was sent and whose
- *     answer was lost is sent again harmlessly - which is what makes "remove exactly what was sent, on any
- *     2xx" safe;
+ *     answer was lost is sent again harmlessly - which is what makes "remove exactly what was sent, on a
+ *     2xx that counts all of it" safe (a screen not paired yet is answered with fewer: its lines are kept);
  *   - at most 100 lines a call (the server takes 200), on a thread of its own (`net`), backing off when
  *     the server does not answer, and trying now and then even when Android says there is no internet -
  *     a network filter that breaks Android's check must not silence the one record of it;
@@ -116,6 +117,8 @@ final class JournalStore {
     /** A line repeated within REPEAT_MS of itself: counted, and said when it stops - or every REPEAT_MS while it goes on. */
     private static final class Repeat {
         long firstEl, lastEl, firstWall, lastWall;
+        /** untrustedEl() of the first and the last copy: their times, to be put right once the clock is. */
+        long firstAtEl = -1, lastAtEl = -1;
         int count;
         JSONObject last;
     }
@@ -186,6 +189,22 @@ final class JournalStore {
         }
         long d = m / 1440, h = (m % 1440) / 60;
         return (d == 2 ? "יומיים" : d + " ימים") + (h == 0 ? "" : h == 1 ? " ושעה אחת" : h == 2 ? " ושעתיים" : " ו-" + h + " שעות");
+    }
+
+    /**
+     * A count as a gabbai says it: "פעם אחת", "פעמיים", "3 פעמים" - never "1 פעמים". `one` is the
+     * word for exactly one ("פעם אחת", "שורה אחת"), `two` the word for two or null ("פעמיים"), `many`
+     * the plural noun said after the number ("פעמים", "שורות").
+     */
+    static String count(long n, String one, String two, String many) {
+        if (n == 1) return one;
+        if (n == 2 && two != null) return two;
+        return n + " " + many;
+    }
+
+    /** How many times: "פעם אחת", "פעמיים", "5 פעמים". */
+    static String times(long n) {
+        return count(n, "פעם אחת", "פעמיים", "פעמים");
     }
 
     /** Is the box past the lock of its own storage (files and preferences are not there before)? */
@@ -267,6 +286,15 @@ final class JournalStore {
     /* --------------------------------------------------------------- lines -- */
 
     /**
+     * A line's id: the boot, the process (the millisecond it started and its pid - two runs of one boot that
+     * start in the same second, as in a crash loop at startup, must not repeat each other's ids: the server
+     * keeps the first line of an id and skips the rest), and the line's number in that process.
+     */
+    private static String procKey(Context c) {
+        return bootKey(c) + "." + BoardApp.procStartEl + "." + android.os.Process.myPid();
+    }
+
+    /**
      * One line: built here (cheap), kept on `io`. `atWall` 0 means now. With SYNC from a thread that may
      * wait, it waits (up to 3 seconds) until the line is on the disk.
      */
@@ -292,12 +320,16 @@ final class JournalStore {
                     // Dated by this same clock: how long before now it was holds, and puts it right later.
                     d.put("atEl", el - (wall - atWall));
                 }
+            } else if (atWall > 0 && atWall < BuildConfig.BUILD_TIME - DAY_MS) {
+                // This clock is right now, but the past moment was dated by one that was not (before network time
+                // set it): its time is kept as it came, and never passed off as a time that can be believed.
+                d.put("clockUnsure", true);
             }
             d.put("source", "box").put("boot", bootKey(c)).put("el", el).put("up", SystemClock.uptimeMillis())
                 .put("pid", android.os.Process.myPid()).put("ver", BuildConfig.VERSION_NAME).put("clk", clk);
             fitDetails(d);
             JSONObject line = new JSONObject()
-                .put("id", bootKey(c) + "." + (BoardApp.procStartEl / 1000) + "." + seq.incrementAndGet())
+                .put("id", procKey(c) + "." + seq.incrementAndGet())
                 .put("at", iso(atWall > 0 ? atWall : wall))
                 .put("level", level)
                 .put("kind", kind)
@@ -375,11 +407,13 @@ final class JournalStore {
             long wall = parseIso(e.o.optString("at"));
             String key = d != null && d.has("key") ? e.o.optString("kind") + "|" + d.optString("key")
                 : e.o.optString("kind") + "|" + e.o.optString("message").replaceAll("[0-9]+", "#");
+            long atEl = untrustedEl(d);
             Repeat r = repeats.get(key);
             if (r != null && el - r.lastEl < REPEAT_MS) {
                 r.count += 1;
                 r.lastEl = el;
                 r.lastWall = wall;
+                r.lastAtEl = atEl;
                 r.last = e.o;
                 if (el - r.firstEl < REPEAT_MS) return;
                 // Going on for 10 minutes and more: said now with its count, and counted afresh - a line that
@@ -388,6 +422,7 @@ final class JournalStore {
                 r.count = 0;
                 r.firstEl = el;
                 r.firstWall = wall;
+                r.firstAtEl = atEl;
                 return;
             }
             if (r != null) closeRepeat(c, r);
@@ -396,6 +431,8 @@ final class JournalStore {
             fresh.lastEl = el;
             fresh.firstWall = wall;
             fresh.lastWall = wall;
+            fresh.firstAtEl = atEl;
+            fresh.lastAtEl = atEl;
             fresh.last = e.o;
             repeats.put(key, fresh);
             rollHour(c, el);
@@ -414,7 +451,9 @@ final class JournalStore {
             int n = hourDropped;
             hourDropped = 0;
             store(c, new Entry(build(c, "info", "box-trimmed",
-                "בשעה האחרונה היו עוד " + n + " שורות פחות חשובות שלא נשמרו, כדי לא להציף את היומן",
+                (n == 1 ? "בשעה האחרונה הייתה עוד שורה אחת פחות חשובה שלא נשמרה"
+                    : "בשעה האחרונה היו עוד " + count(n, "שורה אחת", "שתי שורות", "שורות") + " פחות חשובות שלא נשמרו")
+                    + ", כדי לא להציף את היומן",
                 new JSONObject().put("dropped", n), false, 0)), false);
         }
         if (fullDropped > 0) {
@@ -422,7 +461,9 @@ final class JournalStore {
             fullDropped = 0;
             // Pinned, or a full store would turn it away at the door like the lines it counts (one an hour at most).
             store(c, new Entry(build(c, "warn", "box-trimmed",
-                "הקופסה לא הצליחה לשלוח את היומן זמן רב והזיכרון שלו התמלא, ולכן " + n + " שורות ישנות או פחות חשובות נמחקו או לא נשמרו",
+                "הקופסה לא הצליחה לשלוח את היומן זמן רב והזיכרון שלו התמלא, ולכן "
+                    + (n == 1 ? "שורה אחת ישנה או פחות חשובה נמחקה או לא נשמרה"
+                        : count(n, "שורה אחת", "שתי שורות", "שורות") + " ישנות או פחות חשובות נמחקו או לא נשמרו"),
                 new JSONObject().put("dropped", n).put("full", true), true, 0)), false);
         }
         hourStartEl = el;
@@ -431,10 +472,37 @@ final class JournalStore {
 
     private static void closeRepeat(Context c, Repeat r) throws Exception {
         if (r.count <= 0 || r.last == null) return;
-        // `atEl`: the last repeat's moment since boot, for a clock that is put right later (repairClock).
-        JSONObject d = new JSONObject().put("repeat", r.count).put("firstAt", iso(r.firstWall)).put("lastAt", iso(r.lastWall)).put("atEl", r.lastEl);
+        // The details of the line it repeats (which link, which way, the verdict - the editor reads them to say
+        // why a board went dark), with the repeat on top; build() puts this line's own identity over the old one.
+        JSONObject src = r.last.optJSONObject("details");
+        JSONObject d = src == null ? new JSONObject() : new JSONObject(src.toString());
+        d.remove("atEl");
+        long firstWall = r.firstWall, lastWall = r.lastWall;
+        if (clockTrusted()) {
+            // The repeats were only counted in memory, so repairClock never saw their times: those dated while the
+            // clock could not be believed are put right here, from their moment since boot (always this boot's).
+            long now = System.currentTimeMillis(), nowEl = SystemClock.elapsedRealtime();
+            if (r.firstAtEl >= 0) firstWall = now - (nowEl - r.firstAtEl);
+            if (r.lastAtEl >= 0) lastWall = now - (nowEl - r.lastAtEl);
+        } else if (r.lastAtEl >= 0) {
+            // `atEl`: the last repeat's moment since boot, for a clock that is put right later (repairClock).
+            d.put("atEl", r.lastAtEl);
+        } else if (!d.optBoolean("clockUnsure", false)) {
+            // Dated by a clock that was right then: nothing for repairClock to move.
+            d.put("atAbs", true);
+        }
+        d.put("repeat", r.count).put("firstAt", iso(firstWall)).put("lastAt", iso(lastWall));
         store(c, new Entry(build(c, r.last.optString("level", "info"), r.last.optString("kind", "box-event"),
-            r.last.optString("message") + " (חזר עוד " + r.count + " פעמים, האחרונה ב-" + hhmm(r.lastWall) + ")", d, false, r.lastWall)), false);
+            r.last.optString("message") + " (חזר עוד " + times(r.count) + ", האחרונה ב-" + hhmm(lastWall) + ")", d, false, lastWall)), false);
+    }
+
+    /**
+     * The moment since boot a line's time stands for, when the clock that dated it could not be believed (so it
+     * can be put right later); -1 when its time is good as it is, or cannot be measured from this boot.
+     */
+    private static long untrustedEl(JSONObject d) {
+        if (d == null || d.optInt("clk", 1) != 0 || d.optBoolean("clockUnsure", false) || d.optBoolean("atAbs", false)) return -1;
+        return d.has("atEl") ? d.optLong("atEl", -1) : d.optLong("el", -1);
     }
 
     /** A line written by the store itself (on `io`). */
@@ -443,8 +511,10 @@ final class JournalStore {
         JSONObject d = details == null ? new JSONObject() : details;
         d.put("source", "box").put("boot", bootKey(c)).put("el", SystemClock.elapsedRealtime()).put("up", SystemClock.uptimeMillis())
             .put("pid", android.os.Process.myPid()).put("ver", BuildConfig.VERSION_NAME).put("clk", clockState(wall));
+        // A repeat's summary carries the details of the line it repeats, which may already be near the limit.
+        fitDetails(d);
         JSONObject line = new JSONObject()
-            .put("id", bootKey(c) + "." + (BoardApp.procStartEl / 1000) + "." + seq.incrementAndGet())
+            .put("id", procKey(c) + "." + seq.incrementAndGet())
             .put("at", iso(atWall > 0 ? atWall : wall)).put("level", level).put("kind", kind).put("message", message).put("details", d);
         if (pin) line.put("pin", true);
         return line;
@@ -568,7 +638,7 @@ final class JournalStore {
         ArrayList<Entry> early = new ArrayList<>(lines);
         lines.clear();
         bytes = 0;
-        boolean carried = false;
+        boolean carried = false, torn = false;
         try {
             File old = new File(c.getFilesDir(), OLD_FILE);
             if (old.exists()) {
@@ -576,7 +646,7 @@ final class JournalStore {
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject o = arr.optJSONObject(i);
                     if (o == null) continue;
-                    if (!o.has("id")) o.put("id", "old." + bootKey(c) + "." + (BoardApp.procStartEl / 1000) + "." + i);
+                    if (!o.has("id")) o.put("id", "old." + procKey(c) + "." + i);
                     Entry e = new Entry(o);
                     lines.add(e);
                     bytes += e.size;
@@ -592,6 +662,17 @@ final class JournalStore {
             if (!target.exists() && part.exists()) //noinspection ResultOfMethodCallIgnored
                 part.renameTo(target);
             if (target.exists()) {
+                // A file that does not end with a line's end was cut in the middle of a line (or ends in the zero
+                // bytes a power cut can leave): the next line appended would join that piece and be lost with it.
+                long length = target.length();
+                if (length > 0) {
+                    try (RandomAccessFile tail = new RandomAccessFile(target, "r")) {
+                        tail.seek(length - 1);
+                        if (tail.read() != '\n') torn = true;
+                    } catch (Throwable ignored) {
+                        // Not known: the lines are read all the same.
+                    }
+                }
                 try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(target), StandardCharsets.UTF_8))) {
                     String s;
                     while ((s = in.readLine()) != null) {
@@ -600,8 +681,9 @@ final class JournalStore {
                             Entry e = new Entry(new JSONObject(s));
                             lines.add(e);
                             bytes += e.size;
-                        } catch (Exception torn) {
+                        } catch (Exception cut) {
                             // A line cut by the power: that one is lost, not the rest.
+                            torn = true;
                         }
                     }
                 }
@@ -614,7 +696,9 @@ final class JournalStore {
             bytes += e.size;
         }
         loaded = true;
-        if (carried || !early.isEmpty()) rewrite(c);
+        // Rewritten from what was read: also when a piece of a torn line is left in the file, so that the
+        // first line of this run starts on a line of its own.
+        if (carried || torn || !early.isEmpty()) rewrite(c);
         if (carried) //noinspection ResultOfMethodCallIgnored
             new File(c.getFilesDir(), OLD_FILE).delete();
     }
@@ -677,15 +761,18 @@ final class JournalStore {
         return changed;
     }
 
-    /** The box's clock was set (ACTION_TIME_CHANGED): a jump of more than 5 minutes is said, and the times put right. */
-    static void timeChanged(Context context) {
+    /**
+     * The box's clock was set (ACTION_TIME_CHANGED): a jump of more than 5 minutes is said, and the times put right.
+     * True when it jumped, or when there was nothing yet to measure it from (the caller arms its alarms again).
+     */
+    static boolean timeChanged(Context context) {
         final Context c = context.getApplicationContext();
         long offset = System.currentTimeMillis() - SystemClock.elapsedRealtime();
         long before = lastOffset;
         lastOffset = offset;
-        if (before == Long.MIN_VALUE) return;
+        if (before == Long.MIN_VALUE) return true;
         long jump = offset - before;
-        if (Math.abs(jump) <= 5 * 60_000L) return;
+        if (Math.abs(jump) <= 5 * 60_000L) return false;
         clockTrusted = false;
         clockState(System.currentTimeMillis());
         io.execute(() -> {
@@ -700,6 +787,7 @@ final class JournalStore {
         BoxJournal.note(c, "info", "box-clock", "שעון הקופסה כוון מחדש (קפץ ב-" + span(Math.abs(jump)) + (jump < 0 ? " אחורה" : "")
             + "); השעה שבה מופיעות ביומן שורות שנרשמו לפני שהשעון כוון תוקנה, אבל שעות שכתובות בתוך הטקסט שלהן לא תוקנו",
             jsonOf("jumpMs", jump), 0);
+        return true;
     }
 
     /** Where the wall clock stands against the time since boot, kept so that a jump can be seen (from the guard's tick). */
@@ -767,14 +855,23 @@ final class JournalStore {
         }
         @SuppressWarnings("unchecked") List<String> ids = (List<String>) batch[0];
         String body = "{\"p_device_id\":" + JSONObject.quote(who[2]) + ",\"p_secret\":" + JSONObject.quote(who[3]) + ",\"p_events\":" + batch[1] + "}";
+        String answer;
         try {
-            BoxShell.post("journal", who[0] + "/rest/v1/rpc/tv_log", who[1], body);
+            answer = BoxShell.post("journal", who[0] + "/rest/v1/rpc/tv_log", who[1], body);
         } catch (Exception e) {
             failures += 1;
             nextSendEl = SystemClock.elapsedRealtime() + BACKOFF_MS[Math.min(failures, BACKOFF_MS.length) - 1];
             throw e;
         }
         failures = 0;
+        if (accepted(answer, ids.size()) < ids.size()) {
+            // The server answered, and kept fewer lines than were sent: a screen the gabbai has not paired yet (tv_log
+            // keeps none of the box's lines until then). Kept here, not let go of as if sent, and tried again in a
+            // few minutes; the store's caps still bound what waits. A line it did keep is skipped when sent again.
+            nextSendEl = SystemClock.elapsedRealtime() + OFFLINE_TRY_MS;
+            Log.i(TAG, "The server did not keep the journal (screen not paired yet?): kept for later");
+            return;
+        }
         final Set<String> sent = new HashSet<>(ids);
         io.execute(() -> {
             try {
@@ -793,6 +890,19 @@ final class JournalStore {
         });
         // More waiting: the next batch soon, not in half a minute.
         if ((int) batch[2] > ids.size()) nextSendEl = SystemClock.elapsedRealtime() + 2_000L;
+    }
+
+    /**
+     * How many lines tv_log says it handled (its answer is that number; a line sent before counts too). An
+     * answer that is not a number is taken as all of them, as before: an unknown answer must not hold the
+     * journal back forever.
+     */
+    private static int accepted(String answer, int sent) {
+        try {
+            return Integer.parseInt(answer == null ? "" : answer.trim());
+        } catch (Exception e) {
+            return sent;
+        }
     }
 
     /** Starts the store with the process (BoardApp): reads what is kept, on `io`. */

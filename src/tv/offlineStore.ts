@@ -67,11 +67,24 @@ const PICTURE = /^(?:\/new-shul-assets\/[\w.-]{1,200}|https:\/\/[a-z0-9.-]{1,120
  * a notice's picture - wherever in it they are written.
  */
 export function boardPictures(...sources: unknown[]): string[] {
+  return picturesIn(sources);
+}
+
+/**
+ * The same, with each value first turned into the address the board will
+ * load (`resolve`): a frame or a ready background is written down by name
+ * ("frame:<id>", "backdrop:<id>") and becomes a file of the website only when
+ * drawn, so by its name alone it was never kept. The names are turned by the
+ * caller - the pictures' modules import images, and this one must not.
+ */
+export function picturesIn(sources: unknown[], resolve: (value: string) => string | null = (v) => v): string[] {
   const found = new Set<string>();
   const walk = (v: unknown, depth: number): void => {
     if (depth > 14 || found.size >= 400) return;
     if (typeof v === "string") {
-      if (v.length < 520 && PICTURE.test(v)) found.add(v);
+      if (v.length >= 520) return;
+      const at = resolve(v);
+      if (at && at.length < 520 && PICTURE.test(at)) found.add(at);
       return;
     }
     if (Array.isArray(v)) {

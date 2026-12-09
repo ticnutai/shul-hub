@@ -16,7 +16,7 @@ import { ImagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { uploadImages } from "./uploadImages";
 
-/** A task on a file: busy while it runs, its failure in a toast. A second one waits for the first. */
+/** A task on a file: busy while it runs, its failure in a toast. A second one asked for while the first runs is ignored. */
 export function useFileTask(failure = "הפעולה נכשלה") {
   const [busy, setBusy] = useState(false);
   const running = useRef(false);

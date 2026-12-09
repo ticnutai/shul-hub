@@ -15,7 +15,10 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Why the app's process ended, in Android's own words (Android 11+), said at the next start.
@@ -34,6 +37,9 @@ final class ExitReasons {
     private static final String TAG = "ShulHubTvExit";
     private static final long FIRST_RUN_BACK_MS = 7L * 24 * 60 * 60_000L;
     private static final int MAX_LINES = 10;
+    private static final long DAY_MS = 24 * 60 * 60_000L;
+    /** The crash's details, so that the line's own fields still fit under JournalStore's 3000 bytes. */
+    private static final int CRASH_DETAILS_MAX = 2700;
 
     private static volatile String lastSummary = "";
     private static volatile long summaryAt = 0;
@@ -49,17 +55,27 @@ final class ExitReasons {
         JSONObject crash = readCrash(c);
         boolean crashSaid = false;
         long newestMain = 0;
+        long now = System.currentTimeMillis();
+        long bootStart = now - SystemClock.elapsedRealtime();
+        String boot = JournalStore.bootKey(c);
+        // The last scan was in this boot: whatever Android added since happened in this boot too.
+        boolean sameBoot = boot.equals(prefs.getString("exit_seen_boot", ""));
         if (Build.VERSION.SDK_INT >= 30) {
             ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
             List<ApplicationExitInfo> all = am == null ? null : am.getHistoricalProcessExitReasons(null, 0, 16);
+            // A record is known by what it is, not by being later than the last one seen: an exit dated by a
+            // clock that was wrong (after a power cut, no network time) is earlier than one seen before it.
+            Set<String> seenKeys = readKeys(prefs.getString("exit_seen_keys", null));
+            // Only before the first scan that kept them: the old high-water mark, or the last week.
             long seen = prefs.getLong("exit_seen_ts", -1);
-            long floor = seen >= 0 ? seen : System.currentTimeMillis() - FIRST_RUN_BACK_MS;
+            long floor = seen >= 0 ? seen : now - FIRST_RUN_BACK_MS;
             List<ApplicationExitInfo> fresh = new ArrayList<>();
-            long newest = seen;
+            JSONArray keys = new JSONArray();
             if (all != null) {
                 for (ApplicationExitInfo x : all) {
-                    if (x.getTimestamp() > floor) fresh.add(x);
-                    newest = Math.max(newest, x.getTimestamp());
+                    String key = key(x);
+                    keys.put(key);
+                    if (seenKeys != null ? !seenKeys.contains(key) : x.getTimestamp() > floor) fresh.add(x);
                     if (c.getPackageName().equals(x.getProcessName())) newestMain = Math.max(newestMain, x.getTimestamp());
                 }
             }
@@ -72,14 +88,60 @@ final class ExitReasons {
                     joined = true;
                     crashSaid = true;
                 }
-                say(c, prefs, x, joined ? crash : null);
+                say(c, prefs, x, joined ? crash : null, !thisBoot(sameBoot, x.getTimestamp(), bootStart, now));
             }
-            if (newest > seen) prefs.edit().putLong("exit_seen_ts", newest).apply();
+            // Android keeps at most 16 per app, newest first: the set of this scan is all a later one needs.
+            if (all != null) prefs.edit().putString("exit_seen_keys", keys.toString()).putString("exit_seen_boot", boot).apply();
         }
-        if (crash != null && !crashSaid) sayCrash(c, prefs, crash, null);
+        if (crash != null && !crashSaid) sayCrash(c, prefs, crash, null, !thisBoot(sameBoot, crash.optLong("at"), bootStart, now));
         if (crash != null) //noinspection ResultOfMethodCallIgnored
             new File(c.getFilesDir(), BoardApp.CRASH_FILE).delete();
+        // Before Android 11 there are no records, only the crash file, which each scan deletes: a later one in
+        // this boot is of this boot too. (From 11 the boot is kept above, only with the keys it goes with.)
+        if (Build.VERSION.SDK_INT < 30) prefs.edit().putString("exit_seen_boot", boot).apply();
         return newestMain;
+    }
+
+    private static String key(ApplicationExitInfo x) {
+        return x.getPid() + ":" + x.getTimestamp() + ":" + x.getProcessName();
+    }
+
+    /** The keys the last scan kept; null before the first scan that kept any (an app before this one). */
+    private static Set<String> readKeys(String saved) {
+        if (saved == null) return null;
+        Set<String> out = new HashSet<>();
+        try {
+            JSONArray a = new JSONArray(saved);
+            for (int i = 0; i < a.length(); i++) out.add(a.optString(i));
+            return out;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Certainly an exit of this boot, so that the time since boot can put its moment right later
+     * (JournalStore.note). When in doubt it is not: the line is then marked unsure rather than moved by
+     * this boot's clock.
+     */
+    private static boolean thisBoot(boolean sameBoot, long at, long bootStart, long now) {
+        return sameBoot && at >= bootStart && at <= now;
+    }
+
+    /** " (ב-14:05)", or nothing when the clock that dated the moment was not right (1970, the firmware's year). */
+    private static String atHe(long at) {
+        return at >= BuildConfig.BUILD_TIME - DAY_MS ? " (ב-" + JournalStore.hhmm(at) + ")" : "";
+    }
+
+    /**
+     * The line's flags. A moment of another boot dated by a wrong clock can never be put right: it is marked
+     * unsure here too, since JournalStore.note marks it only while this run's clock is wrong - once the time
+     * has come from the network the line would keep 1970 as a believed time.
+     */
+    private static int flags(JSONObject d, long at, boolean otherBoot) throws Exception {
+        if (!otherBoot) return JournalStore.PIN;
+        if (at < BuildConfig.BUILD_TIME - DAY_MS) d.put("clockUnsure", true);
+        return JournalStore.PIN | JournalStore.OTHER_BOOT;
     }
 
     private static JSONObject readCrash(Context c) {
@@ -150,9 +212,9 @@ final class ExitReasons {
         }
     }
 
-    private static void say(Context c, SharedPreferences prefs, ApplicationExitInfo x, JSONObject crash) throws Exception {
+    private static void say(Context c, SharedPreferences prefs, ApplicationExitInfo x, JSONObject crash, boolean otherBoot) throws Exception {
         if (crash != null) {
-            sayCrash(c, prefs, crash, x);
+            sayCrash(c, prefs, crash, x, otherBoot);
             return;
         }
         int reason = x.getReason();
@@ -165,18 +227,19 @@ final class ExitReasons {
         String msg;
         String level;
         if (main) {
-            msg = he + " (ב-" + JournalStore.hhmm(x.getTimestamp()) + ")" + (state.isEmpty() ? "" : ". " + state);
+            msg = he + atHe(x.getTimestamp()) + (state.isEmpty() ? "" : ". " + state);
             level = reason == ApplicationExitInfo.REASON_CRASH || reason == ApplicationExitInfo.REASON_CRASH_NATIVE
                 || reason == ApplicationExitInfo.REASON_ANR ? "error"
                 : reason == ApplicationExitInfo.REASON_PACKAGE_UPDATED || reason == ApplicationExitInfo.REASON_EXIT_SELF ? "info" : "warn";
         } else {
             // Another process of the app - in practice the browser part that draws the board, which ends with the
             // app (seen on the emulator after every update and crash): said plainly, as a cause only when it is one.
-            msg = "רכיב הדפדפן שמציג את הלוח נסגר" + (serious ? ": " + he : "") + " (ב-" + JournalStore.hhmm(x.getTimestamp()) + ")";
+            msg = "רכיב הדפדפן שמציג את הלוח נסגר" + (serious ? ": " + he : "") + atHe(x.getTimestamp());
             level = serious ? "warn" : "info";
         }
         // `main`: the app itself, or only a part of it (the admin's outage column says which).
-        BoxJournal.noteAt(c, level, "box-exit", msg, details(x).put("reasonHe", he).put("main", main), JournalStore.PIN, x.getTimestamp());
+        JSONObject d = details(x).put("reasonHe", he).put("main", main);
+        BoxJournal.noteAt(c, level, "box-exit", msg, d, flags(d, x.getTimestamp(), otherBoot), x.getTimestamp());
     }
 
     private static JSONObject details(ApplicationExitInfo x) throws Exception {
@@ -191,7 +254,7 @@ final class ExitReasons {
     }
 
     /** The crash as the app wrote it down, joined to Android's record where there is one. */
-    private static void sayCrash(Context c, SharedPreferences prefs, JSONObject crash, ApplicationExitInfo x) throws Exception {
+    private static void sayCrash(Context c, SharedPreferences prefs, JSONObject crash, ApplicationExitInfo x, boolean otherBoot) throws Exception {
         long at = x != null ? x.getTimestamp() : crash.optLong("at");
         JSONArray frames = crash.optJSONArray("frames");
         String top = frames != null && frames.length() > 0 ? frames.optString(0) : "";
@@ -200,11 +263,52 @@ final class ExitReasons {
         prefs.edit().putString("crash_sig", sig).putInt("crash_n", n).apply();
         long upAgain = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - BoardApp.procStartEl);
         JSONObject d = x != null ? details(x) : new JSONObject();
-        d.put("crash", crash).put("repeat", n).put("reasonHe", "האפליקציה קרסה בגלל שגיאה בתוכנה").put("main", true);
+        // Fitted here: over the limit, JournalStore would drop the whole crash (the biggest key) - class, frames
+        // and all - while the file it came from is deleted below.
+        d.put("crash", fitCrash(crash, 10, 160)).put("repeat", n).put("reasonHe", "האפליקציה קרסה בגלל שגיאה בתוכנה").put("main", true);
+        if (size(d) > CRASH_DETAILS_MAX) {
+            // Android's raw words go first: the summary is said in Hebrew in the message.
+            d.remove("description");
+            d.remove("summary");
+        }
+        for (int keep = 9; keep >= 3 && size(d) > CRASH_DETAILS_MAX; keep--) d.put("crash", fitCrash(crash, keep, 120));
+        boolean saved = size(d) <= CRASH_DETAILS_MAX;
         String state = x != null ? stateHe(x.getProcessStateSummary()) : "";
-        BoxJournal.noteAt(c, "error", "box-exit", "האפליקציה קרסה ב-" + JournalStore.hhmm(at) + " בגלל שגיאה בתוכנה; הפרטים נשמרו ביומן. היא עלתה שוב ב-"
-            + JournalStore.hhmm(upAgain) + (n > 1 ? " (אותה שגיאה בפעם ה-" + n + ")" : "") + (state.isEmpty() ? "" : ". " + state),
-            d, JournalStore.PIN, at);
+        String up = JournalStore.clockTrusted() ? " היא עלתה שוב ב-" + JournalStore.hhmm(upAgain) : " היא עלתה שוב";
+        BoxJournal.noteAt(c, "error", "box-exit", "האפליקציה קרסה"
+            + (at >= BuildConfig.BUILD_TIME - DAY_MS ? " ב-" + JournalStore.hhmm(at) : "") + " בגלל שגיאה בתוכנה;"
+            + (saved ? " הפרטים נשמרו ביומן." : "") + up
+            + (n > 1 ? " (אותה שגיאה בפעם ה-" + n + ")" : "") + (state.isEmpty() ? "" : ". " + state),
+            d, flags(d, at, otherBoot), at);
+    }
+
+    /** The crash file, cut: the first `frames` frames, each at most `width` characters; the class and where it began stay. */
+    private static JSONObject fitCrash(JSONObject crash, int frames, int width) throws Exception {
+        JSONObject o = new JSONObject();
+        for (Iterator<String> it = crash.keys(); it.hasNext(); ) {
+            String k = it.next();
+            if (!k.equals("frames")) o.put(k, crash.get(k));
+        }
+        if (crash.has("msg")) o.put("msg", cut(crash.optString("msg"), 200));
+        if (crash.has("cause")) o.put("cause", cut(crash.optString("cause"), 150));
+        if (crash.has("causeAt")) o.put("causeAt", cut(crash.optString("causeAt"), width));
+        JSONArray all = crash.optJSONArray("frames");
+        if (all != null) {
+            JSONArray some = new JSONArray();
+            for (int i = 0; i < all.length() && i < frames; i++) some.put(cut(all.optString(i), width));
+            o.put("frames", some);
+            // How many the app wrote down, when not all of them are here.
+            if (all.length() > frames) o.put("framesAll", all.length());
+        }
+        return o;
+    }
+
+    private static String cut(String s, int max) {
+        return s.length() > max ? s.substring(0, max - 1) + "…" : s;
+    }
+
+    private static int size(JSONObject d) {
+        return d.toString().getBytes(StandardCharsets.UTF_8).length;
     }
 
     /* ------------------------------------------------- state at the moment -- */

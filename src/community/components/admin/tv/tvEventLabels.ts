@@ -20,6 +20,8 @@ export const KIND_LABELS: Record<string, string> = {
   watchdog: "הגנה עצמית",
   // Something on the wall did not fit its frame (screenHealth.ts).
   clipped: "לא נכנס במסך",
+  // The board's page updating the app (TvApp, useApkUpdate) - told apart from the box's own "box-update".
+  update: "עדכון אפליקציה",
   // The box's own journal (the app on the box, BoxJournal and friends).
   "box-start": "הפעלת האפליקציה",
   "box-gap": "הפסקה בפעולה",
@@ -83,7 +85,9 @@ export function eventSource(e: Pick<TvEvent, "kind" | "details">): EventSource {
 /**
  * The box's lines that say why a board went dark, whatever their level: loaded for every screen with the
  * page's own log, together with every box line that is a problem (BOX_LOG_FILTER). Every kind outageWhy
- * reads must be here (tested), or its verdict can never be found in the ordinary view. The rest of a box's
+ * reads must be here (tested), or its verdict can never be found in the ordinary view - and so must the
+ * box's few ordinary signs of life in a quiet time (the day's summary, the guard, the quarter-hour check),
+ * since any box line inside an outage says the box was up and the page itself stopped. The rest of a box's
  * journal (its ordinary information) is loaded for one screen when asked for.
  */
 export const BOX_VERDICT_KINDS = [
@@ -101,6 +105,13 @@ export const BOX_VERDICT_KINDS = [
   "box-net-way",
   "box-power",
   "box-start",
+  // Signs of life in a quiet time: rare, and enough to tell "the page stopped" from "nothing arrived".
+  "box-day",
+  "box-guard",
+  "box-alarm",
+  "box-wake-try",
+  "box-heat",
+  "box-update",
 ] as const;
 
 /**

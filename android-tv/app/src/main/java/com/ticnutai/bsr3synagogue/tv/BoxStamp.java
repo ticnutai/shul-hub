@@ -15,6 +15,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
 
 /**
  * "Last alive", and what it says when the app comes up again.
@@ -27,7 +28,11 @@ import java.nio.charset.StandardCharsets;
  * shutting down. The next start reads it before anything else writes, and knows:
  *
  *   another boot, with the shutdown mark  - the box was shut down or restarted in order (`reboot`);
- *   another boot, without it              - the power went, the plug was pulled, the system crashed or a
+ *   another boot, right after a restart   - the same (`reboot`, `asked`): a restart sent from the server
+ *     the app was told to run               goes through the box's command line (BoxShell), and a plain
+ *                                           `reboot` there takes the box down without the system's
+ *                                           shutdown, so no mark - the request is stamped first instead;
+ *   another boot, without either          - the power went, the plug was pulled, the system crashed or a
  *                                           hardware watchdog restarted it (`power`);
  *   the same boot, another process        - the app died and the box stayed on (`appdied`), and from the
  *                                           two clocks (time since boot counts a sleeping processor, uptime
@@ -37,7 +42,9 @@ import java.nio.charset.StandardCharsets;
  * stop when the processor sleeps, so for a box that was asleep (or whose app had stopped) at its last stamp
  * only the last sign of life is known, and the line says so. A box that came up without a
  * clock holds the line until its clock is known (or for 15 minutes), so that a darkness is never measured
- * from a wrong clock.
+ * from a wrong clock. While it holds it, the line rides in this boot's stamps (`held`): if this process does
+ * not live to say it, the next start says it first - from the boot that held it, by that boot's clock when it
+ * was ever set - and then judges the stamp itself, so a second power cut within the hold is a line of its own.
  */
 final class BoxStamp {
 
@@ -51,11 +58,18 @@ final class BoxStamp {
     private static volatile long lastWriteEl = 0;
     private static volatile long shutdownAt = 0;
     private static volatile boolean shutdownUserspace = false;
+    /** A restart (or shutdown) the app was told to run: when (time since boot), and which. */
+    private static volatile long restartAskedEl = 0;
+    private static volatile String restartKind = "";
+    /** A boot whose last stamp is this close after the request is that restart. */
+    private static final long ASKED_MS = 5 * 60_000L;
     private static volatile boolean started = false;
     private static int startTries = 0;
     /** A gap line waiting for the clock (io only). */
     private static JSONObject held;
     private static long heldSinceEl = 0;
+    /** The stamp last written (io only): written again without the held line once that is said. */
+    private static JSONObject lastStamp;
 
     private BoxStamp() {}
 
@@ -89,6 +103,7 @@ final class BoxStamp {
                 .put("net", NetWatch.wayCode()).put("val", NetWatch.validated()).put("blocked", NetWatch.blocked())
                 .put("trustedWall", trusted[0]).put("trustedEl", trusted[1])
                 .put("shutdownAt", shutdownAt).put("shutdownUserspace", shutdownUserspace);
+            if (restartAskedEl != 0) o.put("restartAskedEl", restartAskedEl).put("restartKind", restartKind);
             if (Build.VERSION.SDK_INT >= 33 && pm != null) o.put("lps", pm.isLowPowerStandbyEnabled());
         } catch (Throwable ignored) {
             // A stamp with what could be read.
@@ -117,13 +132,55 @@ final class BoxStamp {
         shutdownAt = System.currentTimeMillis();
         shutdownUserspace = userspace;
         final JSONObject o = now(c);
-        JournalStore.io.execute(() -> write(c, o));
+        JournalStore.io.execute(() -> goingDown(c, o));
+    }
+
+    /**
+     * The box is about to be restarted or shut down at the app's own hand (BoxShell): stamped now, and waited
+     * for (the caller is a worker thread), so that the next start reads an orderly restart, not a power cut -
+     * the command line's `reboot` takes the box down without the system's shutdown, and so without its mark.
+     * `kind`: "reboot" or "shutdown".
+     */
+    static void restartAsked(Context context, String kind) {
+        final Context c = context.getApplicationContext();
+        restartAskedEl = SystemClock.elapsedRealtime();
+        restartKind = kind;
+        lastWriteEl = restartAskedEl;
+        final JSONObject o = now(c);
+        try {
+            JournalStore.io.submit(() -> goingDown(c, o)).get(3, TimeUnit.SECONDS);
+        } catch (Throwable t) {
+            Log.w(TAG, "The restart's stamp was not seen written: " + t.getMessage());
+        }
+    }
+
+    /** The restart came back with an error: the box is not going down, and its next stamps must not say it did. */
+    static void restartNotDone(Context context) {
+        restartAskedEl = 0;
+        restartKind = "";
+        writeNow(context);
+    }
+
+    /** On `io`: the box goes down - a line still held for the clock is said now (without the hours), after the stamp. */
+    private static void goingDown(Context c, JSONObject o) {
+        JSONObject g = held;
+        held = null;
+        write(c, o);
+        if (g == null) return;
+        try {
+            sayGap(c, g);
+        } catch (Throwable t) {
+            Log.w(TAG, "The held gap was not said: " + t.getMessage());
+        }
     }
 
     private static void write(Context c, JSONObject o) {
         try {
             readPrevious(c);
             if (!JournalStore.unlocked(c)) return;
+            // A line still held for the clock rides in the stamp, so that it outlives this process.
+            if (held != null) o.put("held", held);
+            lastStamp = o;
             File f = new File(c.getFilesDir(), FILE), part = new File(f.getPath() + ".part");
             try (FileOutputStream out = new FileOutputStream(part)) {
                 out.write(o.toString().getBytes(StandardCharsets.UTF_8));
@@ -154,6 +211,20 @@ final class BoxStamp {
                 return;
             }
             readPrevious(c);
+            try {
+                // First what the process before held and did not live to say: it came before the stamp's own end.
+                JSONObject before = heldBefore(c);
+                if (before != null) {
+                    if (before.has("toWall") || JournalStore.clockTrusted()) {
+                        sayGap(c, before);
+                    } else {
+                        held = before;
+                        heldSinceEl = before.optLong("heldSinceEl", SystemClock.elapsedRealtime());
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "The line held before was not said: " + t.getMessage());
+            }
             long exitAt = 0;
             try {
                 exitAt = ExitReasons.scan(c);
@@ -162,17 +233,39 @@ final class BoxStamp {
             }
             JSONObject gap = verdict(c, exitAt);
             if (gap != null) {
-                if (JournalStore.clockTrusted()) {
+                // Only a boot before is measured by the wall clock: the app dying within this boot is measured by
+                // the time since boot, and said without the hours when the clock is not known yet.
+                if (JournalStore.clockTrusted() || !gap.optBoolean("newBoot")) {
                     sayGap(c, gap);
                 } else {
-                    held = gap;
                     heldSinceEl = SystemClock.elapsedRealtime();
+                    held = gap.put("heldSinceEl", heldSinceEl);
                 }
             }
             startLine(c);
         } catch (Throwable t) {
             Log.w(TAG, "The start was not read: " + t.getMessage());
         }
+    }
+
+    /**
+     * A gap line the process before held for the clock and did not live to say (it rides in that process's
+     * stamps), taken out of the stamp before the stamp itself is judged. Held in this boot: as it was. Held in
+     * the boot before: it ended when that boot began, which only that boot's clock can tell, if it ever was set
+     * (`toWall`, `toKnown`).
+     */
+    private static JSONObject heldBefore(Context c) throws Exception {
+        JSONObject p = prev;
+        if (p == null || held != null) return null;
+        JSONObject g = p.optJSONObject("held");
+        if (g == null) return null;
+        JSONObject rest = new JSONObject(p.toString());
+        rest.remove("held");
+        prev = rest;
+        if (JournalStore.bootKey(c).equals(p.optString("boot")) && p.optLong("el") <= SystemClock.elapsedRealtime()) return g;
+        long tw = p.optLong("trustedWall"), te = p.optLong("trustedEl");
+        return g.put("toWall", tw > 0 ? tw - te : p.optLong("wall") - p.optLong("el")).put("toKnown", tw > 0)
+            .put("heldBoot", p.optString("boot"));
     }
 
     /** From the journal's tick: a held gap line is said once the clock is known, or after 15 minutes. */
@@ -185,6 +278,11 @@ final class BoxStamp {
                 JSONObject g = held;
                 held = null;
                 sayGap(c, g);
+                // The stamp on the disk still carries the line: without it now, so the next start does not say it again.
+                if (lastStamp != null) {
+                    lastStamp.remove("held");
+                    write(c, lastStamp);
+                }
             } catch (Throwable t) {
                 Log.w(TAG, "The held gap was not said: " + t.getMessage());
             }
@@ -196,10 +294,38 @@ final class BoxStamp {
         JSONObject p = prev;
         if (p == null) return null;
         long el = SystemClock.elapsedRealtime(), up = SystemClock.uptimeMillis();
-        boolean newBoot = !JournalStore.bootKey(c).equals(p.optString("boot")) || el < p.optLong("el");
+        String boot = JournalStore.bootKey(c);
+        boolean newBoot = !boot.equals(p.optString("boot")) || el < p.optLong("el");
+        if (newBoot) {
+            // The stamp of the boot before stays on the disk until this boot's first stamp, so a process that died
+            // in this boot before writing one leaves the next one this same verdict - and Android's newest exit is
+            // then that death, in this boot, not how the boot before ended. What the first process of this boot
+            // read is kept for the ones after it; an exit dated within this boot is never the boot before's.
+            SharedPreferences prefs = c.getSharedPreferences(JournalStore.PREFS, Context.MODE_PRIVATE);
+            String savedBoot = prefs.getString("stamp_exit_boot", "");
+            if (boot.equals(savedBoot)) {
+                exitAt = prefs.getLong("stamp_exit_at", 0);
+            } else {
+                // The newest exit Android had when this boot began, kept as it was, for the boot after this one.
+                long seen = exitAt;
+                // The boot before saw this same exit (or a newer one) at its own start: it was the end of the boot
+                // before that one, said in the line before (a power cut within a held line, with no exit of its
+                // own recorded) - not how the boot before ended. By the boot key, not by a clock that may be wrong.
+                if (exitAt > 0 && savedBoot.equals(p.optString("boot")) && exitAt <= prefs.getLong("stamp_exit_seen", 0)) exitAt = 0;
+                prefs.edit().putString("stamp_exit_boot", boot).putLong("stamp_exit_at", exitAt).putLong("stamp_exit_seen", seen).apply();
+            }
+            // "Within this boot" only by a clock that is set: by one that is not, this boot seems to begin before
+            // the boot before's exit (dated by that boot's right clock), and that exit would be lost. The first
+            // process of a boot cannot see an exit of its own boot; the ones after it read the snapshot above.
+            if (JournalStore.clockTrusted() && exitAt >= System.currentTimeMillis() - el) exitAt = 0;
+        }
         JSONObject g = new JSONObject().put("prev", p).put("newBoot", newBoot).put("exitAt", exitAt);
         if (newBoot) {
-            g.put("verdict", p.optLong("shutdownAt") != 0 ? "reboot" : "power");
+            // A restart the app ran for the server, and the last stamp written within a while of it.
+            long askedEl = p.optLong("restartAskedEl"), lastEl = p.optLong("el");
+            boolean asked = askedEl > 0 && lastEl >= askedEl && lastEl - askedEl <= ASKED_MS;
+            g.put("verdict", p.optLong("shutdownAt") != 0 || asked ? "reboot" : "power");
+            if (asked) g.put("asked", p.optString("restartKind", "reboot"));
         } else if (p.optInt("pid") != android.os.Process.myPid()) {
             g.put("verdict", "appdied");
             long asleep = (el - p.optLong("el")) - (up - p.optLong("up"));
@@ -236,7 +362,9 @@ final class BoxStamp {
         JSONObject p = g.getJSONObject("prev");
         String verdict = g.getString("verdict");
         long nowWall = System.currentTimeMillis(), nowEl = SystemClock.elapsedRealtime();
-        boolean clock = JournalStore.clockTrusted();
+        // A line held in the boot before (heldBefore): its end is that boot's start, by that boot's clock.
+        boolean stale = g.has("toWall");
+        boolean clock = stale ? g.optBoolean("toKnown") : JournalStore.clockTrusted();
         boolean newBoot = g.optBoolean("newBoot");
         long from = prevWall(c, p);
         // The boot before had its clock known at some point: its stamps' times hold, whatever this clock says.
@@ -244,37 +372,49 @@ final class BoxStamp {
         long to;
         String msg;
         String level = "warn";
-        String noClock = " (השעה המדויקת לא ידועה, כי שעון הקופסה עוד לא כוון)";
+        String noClock = stale ? " (השעה המדויקת לא ידועה, כי שעון הקופסה לא כוון אז)" : " (השעה המדויקת לא ידועה, כי שעון הקופסה עוד לא כוון)";
         JSONObject d = new JSONObject().put("verdict", verdict).put("prevBoot", p.optString("boot")).put("boot", JournalStore.bootKey(c));
+        if (stale) d.put("saidLate", true).put("heldBoot", g.optString("heldBoot"));
         if ("svc".equals(verdict)) {
             BoxJournal.note(c, "info", "box-guard", "השומר של האפליקציה הופעל מחדש, והאפליקציה עצמה לא נסגרה", d, 0);
             return;
         }
         if (!"appdied".equals(verdict)) {
-            to = nowWall - nowEl; // the moment this boot began
+            to = stale ? g.optLong("toWall") : nowWall - nowEl; // the moment this boot (or the held one) began
             String up = clock ? " ועלתה שוב ב-" + JournalStore.hhmm(to) : " ועלתה שוב" + noClock;
             if ("reboot".equals(verdict)) {
                 long sd = p.optLong("shutdownAt");
                 if (sd > 0 && sd >= from - 120_000L) from = Math.max(from, sd);
-                msg = "הקופסה כובתה או הופעלה מחדש בצורה מסודרת" + (fromKnown ? " ב-" + JournalStore.hhmm(from) : "") + up
+                String asked = g.optString("asked", "");
+                String how = asked.isEmpty() ? "הקופסה כובתה או הופעלה מחדש בצורה מסודרת"
+                    : "shutdown".equals(asked) ? "הקופסה כובתה בפקודה מרחוק" : "הקופסה הופעלה מחדש בפקודה מרחוק";
+                msg = how + (fromKnown ? " ב-" + JournalStore.hhmm(from) : "") + up
                     + (clock && fromKnown && to - from > 5 * 60_000L ? ", אחרי " + JournalStore.span(to - from) : "");
                 d.put("userspace", p.optBoolean("shutdownUserspace", false));
+                if (!asked.isEmpty()) d.put("asked", asked);
             } else {
-                level = "error";
                 long exitAt = g.optLong("exitAt");
                 // The app's main process ended after the last stamp and before this boot: it stopped first.
                 boolean appStopped = exitAt > 0 && exitAt >= from - 5_000L && (!clock || exitAt <= to);
                 boolean asleep = !p.optBoolean("inter", true);
                 String why = " (כנראה הפסקת חשמל או שתקע החשמל נותק)";
-                if (appStopped || asleep) {
-                    long last = appStopped ? exitAt : from;
-                    String sign = fromKnown ? "הסימן האחרון שלה היה ב-" + JournalStore.hhmm(last) : "הסימן האחרון שלה נרשם לפני כן";
+                if (appStopped) {
+                    // The shutdown's word reaches only a running app: with the app gone first, the missing mark says
+                    // nothing of how the box went off - an orderly restart from the box's menu leaves none either.
+                    String sign = fromKnown ? "הסימן האחרון שלה היה ב-" + JournalStore.hhmm(exitAt) : "הסימן האחרון שלה נרשם לפני כן";
+                    msg = "הקופסה כבתה או הופעלה מחדש אחרי שהאפליקציה כבר הפסיקה לפעול (" + sign + ")" + up
+                        + ". לא ידוע אם זה היה כיבוי מסודר או הפסקת חשמל, כי האפליקציה לא פעלה כשהקופסה כבתה";
+                    // The darkness on the wall began then, whatever took the box down after it.
+                    from = exitAt;
+                    d.put("offKnown", false).put("orderUnknown", true).put("lastAliveAt", JournalStore.iso(exitAt)).put("lastAlive", "appStopped");
+                } else if (asleep) {
+                    level = "error";
+                    String sign = fromKnown ? "הסימן האחרון שלה היה ב-" + JournalStore.hhmm(from) : "הסימן האחרון שלה נרשם לפני כן";
                     msg = "הקופסה כבתה בלי כיבוי מסודר" + why + up + ". מתי בדיוק היא כבתה לא ידוע: " + sign
-                        + (appStopped ? ", כשהאפליקציה הפסיקה לפעול" : ", כשהקופסה כבר ישנה (המסך כבוי)");
-                    // The darkness on the wall began then, whenever the power went.
-                    from = last;
-                    d.put("offKnown", false).put("lastAliveAt", JournalStore.iso(last)).put("lastAlive", appStopped ? "appStopped" : "asleep");
+                        + ", כשהקופסה כבר ישנה (המסך כבוי)";
+                    d.put("offKnown", false).put("lastAliveAt", JournalStore.iso(from)).put("lastAlive", "asleep");
                 } else {
+                    level = "error";
                     msg = "הקופסה כבתה בלי כיבוי מסודר" + (fromKnown ? " בסביבות " + JournalStore.hhmm(from) : "") + why + up
                         + (clock && fromKnown ? ", אחרי " + JournalStore.span(to - from) : "");
                     d.put("offKnown", true);
@@ -283,16 +423,24 @@ final class BoxStamp {
         } else {
             to = nowWall - (nowEl - BoardApp.procStartEl);
             long exitAt = g.optLong("exitAt");
+            long stampAt = from;
             // Android's own record of the exit is to the second; the stamp only to the minute.
             if (exitAt > 0 && exitAt >= from - 5_000L && exitAt <= to) from = exitAt;
             if (to - from < 90_000L) return; // an update or a quick restart: the exit line says it
             long asleep = g.optLong("asleepMs");
+            // The sleep is counted from the last stamp. When the exit came well after it (stamps stop while the
+            // processor sleeps), that sleep is not "of this time": it is said from the stamp instead.
+            boolean moved = from - stampAt > 60_000L;
+            String slept = asleep < 60_000L ? ""
+                : moved ? "; מאז הסימן האחרון של האפליקציה" + (clock ? " ב-" + JournalStore.hhmm(stampAt) : "")
+                    + " המעבד של הקופסה היה מורדם " + JournalStore.span(asleep)
+                : "; " + JournalStore.span(asleep) + " מתוך הזמן הזה המעבד של הקופסה היה מורדם";
             // The same boot: both times come from this clock, so the length holds even when the hours do not.
             msg = (clock ? "האפליקציה הפסיקה לפעול בסביבות " + JournalStore.hhmm(from) + " ועלתה שוב ב-" + JournalStore.hhmm(to)
                     : "האפליקציה הפסיקה לפעול ועלתה שוב אחרי " + JournalStore.span(to - from) + noClock)
-                + ", והקופסה עצמה לא כבתה"
-                + (asleep >= 60_000L ? "; " + JournalStore.span(asleep) + " מתוך הזמן הזה המעבד של הקופסה היה מורדם" : "");
-            d.put("asleepMin", asleep / 60_000L);
+                + ", והקופסה עצמה לא כבתה" + slept;
+            if (moved) d.put("asleepSinceStampMin", asleep / 60_000L).put("lastStampAt", JournalStore.iso(stampAt));
+            else d.put("asleepMin", asleep / 60_000L);
         }
         d.put("from", JournalStore.iso(from)).put("to", JournalStore.iso(to)).put("clockKnown", clock);
         if (clock || !newBoot) d.put("darkMin", Math.max(0, to - from) / 60_000L);
@@ -306,8 +454,9 @@ final class BoxStamp {
         // cannot be compared with the boot before's: only what came before the last sign of life is looked at.
         boolean oneClock = clock || !newBoot;
         BoxState.beforeSilence(c, from, oneClock ? to : from);
-        BoxEvidence.usage(c, from - 10 * 60_000L, oneClock ? nowWall : from + 24 * 60 * 60_000L);
-        if (newBoot) BoxEvidence.bootReason(c);
+        BoxEvidence.usage(c, from - 10 * 60_000L, oneClock ? (stale ? to + 10 * 60_000L : nowWall) : from + 24 * 60 * 60_000L);
+        // The system's word on why it started is this boot's, not the held one's.
+        if (newBoot && !stale) BoxEvidence.bootReason(c);
     }
 
     /** The line that says the app is up: how, on which run of the box, with what. */

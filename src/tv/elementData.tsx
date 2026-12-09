@@ -24,6 +24,10 @@ export function BoundElement({ element }: { element: BoardElement }) {
   // A frame that takes turns shows the content whose turn it is.
   const turns = element.binding && element.alternates?.length ? [element.binding, ...element.alternates] : null;
   const e = turns && data ? { ...element, binding: turns[turnOf(turns.length, data.turnSeconds ?? element.alternateSeconds, data.now)] } : element;
+  // The board's one beat, for what turns inside this content (its list's pages, its notices): once for each
+  // round of the frame's turns. On the same beat as the turns, the prayers came back always on their first
+  // page and the notices always on the same one - the rest never reached the wall.
+  const pace = data?.turnSeconds ? data.turnSeconds * (turns?.length ?? 1) : undefined;
   const deadlines=useDeadlines();
   const paging = useListPaging();
   // Rows taken off each page of a list that does not fit even at its smallest (useFitList): the rest go to the next page.
@@ -70,9 +74,9 @@ export function BoundElement({ element }: { element: BoardElement }) {
   if (e.binding === 'chanukiah') return <Chanukiah now={data.now} menorah={e.text} />;
   if (e.binding === 'chanukahNight') return <ChanukahNight e={e} now={data.now} />;
   if (e.binding === 'rabbiCard') return <RabbiCard signature={data.signature} height={e.height} width={e.width} />;
-  if(e.binding==='announcements' && !wraps(e)) return <Notices text={data.announcements ?? ''} e={e} />;
+  if(e.binding==='announcements' && !wraps(e)) return <Notices text={data.announcements ?? ''} e={e} pace={pace} />;
   // The day's line, too long on a day with much to say (Rosh Chodesh in Chanukah): its parts in turns.
-  if(e.binding==='footer' && !wraps(e) && !e.scroll) return <Notices binding="footer" split={/ {3}· {3}/} text={data.footer ?? ''} e={e} />;
+  if(e.binding==='footer' && !wraps(e) && !e.scroll) return <Notices binding="footer" split={/ {3}· {3}/} text={data.footer ?? ''} e={e} pace={pace} />;
   if(e.binding==='footer'||e.binding==='announcements') return wraps(e) ? <FitWrap binding={e.binding} text={data[e.binding] ?? ''} e={e} lineHeight={1.4} /> : <FitBlock binding={e.binding} text={data[e.binding] ?? ''} e={e} />;
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(data.now);
   if (e.binding === 'clock') return <div data-content-binding="clock" dir="ltr" style={{ ...style, display: 'grid', placeItems: 'center' }}>{parts}</div>;
@@ -96,7 +100,7 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const nowMin = jerusalemMinutes(data.now);
   const next = mark.shape === 'none' ? -1 : nextRow(rows.map(r => r[1]), nowMin);
   // Held in the editor: the page of "הבא", turned by hand (listPaging.ts).
-  const page = scrolling ? 0 : listPage(pages, per, next, data.now, paging, data.turnSeconds ?? e.pageSeconds ?? 15);
+  const page = scrolling ? 0 : listPage(pages, per, next, data.now, paging, pace ?? e.pageSeconds ?? 15);
   // What is over, faded - its own setting, apart from the mark (nextMark.ts fadesPast).
   // ...unless the board keeps what has passed in the colour of the rest (TvConfig.keepPast).
   const dim = !data.keepPast && fadesPast(mark);
@@ -157,12 +161,12 @@ function FitWrap({ binding, text, e, lineHeight }: { binding?: string; text: str
  * rather than being cut at the edge. A long notice in a kit's small panel ran
  * out of it (all the kits, 7.12.2026).
  */
-function Notices({ text, e, binding = 'announcements', split = /\n\n/ }: { text: string; e: BoardElement; binding?: 'announcements' | 'footer'; split?: RegExp }) {
+function Notices({ text, e, binding = 'announcements', pace, split = /\n\n/ }: { text: string; e: BoardElement; binding?: 'announcements' | 'footer'; split?: RegExp; pace?: number }) {
   const data = useContext(Context);
   const notices = text.split(split);
   const [paged, setPaged] = useState<string | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
-  const turn = paged === text && notices.length > 1 && data ? turnOf(notices.length, data.turnSeconds ?? 20, data.now) : -1;
+  const turn = paged === text && notices.length > 1 && data ? turnOf(notices.length, pace ?? data.turnSeconds ?? 20, data.now) : -1;
   const shown = turn >= 0 ? notices[turn] : text;
   if (moving === shown) {
     return (

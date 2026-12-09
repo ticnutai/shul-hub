@@ -7,8 +7,8 @@ android {
         applicationId "com.ticnutai.bsr3synagogue.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 54
-        versionName "1.53"
+        versionCode 55
+        versionName "1.54"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // When this APK was built: a box clock earlier than this (less a day) has not been set yet (JournalStore.clockState).
         buildConfigField "long", "BUILD_TIME", "${System.currentTimeMillis()}L"

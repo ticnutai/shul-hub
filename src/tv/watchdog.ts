@@ -25,6 +25,8 @@
  * says so in the admin's screen list instead of failing silently.
  */
 
+import { boxOnline } from "./offlineStore";
+
 export type WatchdogReport = (
   level: "info" | "warn" | "error",
   kind: string,
@@ -264,7 +266,10 @@ export function scheduleNightlyRefresh({
   };
   const hold = () => {
     notBefore = uptime() + retryMs;
-    reportWatchdog("info", "אין אינטרנט: הלוח נשאר כמו שהוא, בלי רענון לילי", {});
+    // Said as what was found: the website not answering is not the box without internet - the
+    // site may be down, slow or mid-publish while the box's heartbeats go on (offlineStore.ts boxOnline).
+    const why = boxOnline() === false ? "אין אינטרנט" : "אתר הלוח לא ענה";
+    reportWatchdog("info", `${why}: הלוח נשאר כמו שהוא, בלי רענון לילי`, {});
   };
   const timer = window.setInterval(() => {
     if (asking || uptime() < notBefore || !isNightlyRefreshDue(now(), uptime())) return;

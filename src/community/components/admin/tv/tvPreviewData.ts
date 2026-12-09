@@ -22,6 +22,8 @@ export function useTvSlides(config: TvConfig, nowOverride?: Date | null) {
 /** A slide's own occasion screen: its card, or a screen built around the card. */
 const isOccasionSlide = (s: BoardSlide) =>
   s.kind === "occasion" || (s.kind === "composed" && s.id.startsWith("occasion:"));
+/** A screen that looks like nothing else on the board: an occasion's, or a screen of pictures. */
+const isOwnScreen = (s: BoardSlide) => isOccasionSlide(s) || s.kind === "gallery";
 
 /**
  * The slides a screen can be sent to that look different from each other.
@@ -30,22 +32,23 @@ const isOccasionSlide = (s: BoardSlide) =>
  * announcements and the lessons are all on it at once, so its turns between
  * them look exactly alike - the screens panel offered seven buttons, five of
  * which changed nothing (אושר של יהודי, 11.10.2026). There the board is one
- * button ("הלוח"), and each occasion's screen another. Any other board: every
- * slide, as it is. `index` is the slide's place in the full list.
+ * button ("הלוח"), and each occasion's screen and each screen of pictures
+ * another. Any other board: every slide, as it is. `index` is the slide's
+ * place in the full list.
  */
 export function distinctSlides(slides: BoardSlide[], config: Pick<TvConfig, "screenLayout">): { index: number; label: string }[] {
   if (config.screenLayout !== "composition") return slides.map((s, index) => ({ index, label: slideLabel(s) }));
   const out: { index: number; label: string }[] = [];
-  const board = slides.findIndex((s) => !isOccasionSlide(s));
+  const board = slides.findIndex((s) => !isOwnScreen(s));
   if (board >= 0) out.push({ index: board, label: "הלוח" });
-  slides.forEach((s, index) => isOccasionSlide(s) && out.push({ index, label: slideLabel(s) }));
+  slides.forEach((s, index) => isOwnScreen(s) && out.push({ index, label: slideLabel(s) }));
   return out;
 }
 
 /** Which of those entries the slide up now is: on a board of parts, any ordinary slide is "הלוח". */
 export function distinctIndex(slides: BoardSlide[], entries: { index: number }[], index: number): number {
   if (entries.some((e) => e.index === index)) return index;
-  return slides[index] && !isOccasionSlide(slides[index]) ? (entries[0]?.index ?? index) : index;
+  return slides[index] && !isOwnScreen(slides[index]) ? (entries[0]?.index ?? index) : index;
 }
 
 export function slideLabel(s: BoardSlide): string {
@@ -64,5 +67,7 @@ export function slideLabel(s: BoardSlide): string {
       return s.page.main.occasion.name;
     case "composed":
       return s.screen.name;
+    case "gallery":
+      return s.gallery.name || "מסך תמונות";
   }
 }

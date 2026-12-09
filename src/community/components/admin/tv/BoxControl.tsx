@@ -40,7 +40,13 @@ export interface BoxCommandRow {
   exit_code: number | null;
   output: string | null;
   created_at: string;
+  /** A pending command the box has not taken by then is expired - by the server, but only when a box asks next. */
+  expires_at: string;
+  /** When the box took it (null while pending). */
+  started_at: string | null;
 }
+
+const COLUMNS = "id, command, status, exit_code, output, created_at, expires_at, started_at";
 
 const STATUS_NAMES: Record<BoxCommandRow["status"], string> = {
   pending: "ממתין לקופסה",
@@ -50,48 +56,75 @@ const STATUS_NAMES: Record<BoxCommandRow["status"], string> = {
   expired: "הקופסה לא לקחה את הפקודה בזמן",
 };
 
+/** A command the box took and never answered is failed by the server after this long (tv_box_next). */
+const NO_ANSWER_MS = 15 * 60_000;
+const NO_ANSWER_HE = "לא חזרה תשובה מהקופסה";
+
+/**
+ * The status to show. The server ends a command left waiting, or taken and never answered, only when some
+ * box asks for its next commands - so a box that is off keeps its last commands "waiting" or "running" for
+ * good. Shown here as the server would end them, without writing it back.
+ */
+export function shownStatus(c: Pick<BoxCommandRow, "status" | "expires_at" | "started_at">, now: number): { status: BoxCommandRow["status"]; note: string } {
+  const expires = Date.parse(c.expires_at ?? "");
+  if (c.status === "pending" && Number.isFinite(expires) && expires < now) return { status: "expired", note: "" };
+  const started = Date.parse(c.started_at ?? "");
+  if (c.status === "running" && Number.isFinite(started) && now - started > NO_ANSWER_MS) return { status: "failed", note: NO_ANSWER_HE };
+  return { status: c.status, note: "" };
+}
+
 /** What a ready-made command was, by its name here; another command, as it was typed. */
 export function commandName(command: string): string {
   const known = (Object.keys(BOX_ACTIONS) as BoxAction[]).find((k) => BOX_ACTIONS[k].command === command);
   return known ? BOX_ACTIONS[known].label : command;
 }
 
+/** An app on the box, in the gabbai's words - as the box's own journal names it (BoxEvidence.appName). */
+function appName(pkg: string): string {
+  const p = pkg.toLowerCase();
+  const has = (...parts: string[]) => parts.some((part) => p.includes(part));
+  if (pkg === APP || has("bsr3synagogue")) return "הלוח";
+  if (has("youtube")) return "אפליקציית הסרטונים";
+  if (has("settings")) return "ההגדרות של הקופסה";
+  if (has("vending")) return "החנות";
+  if (has("tailscale")) return "אפליקציית הרשת הפרטית";
+  if (has("dream", "screensaver", "backdrop")) return "שומר המסך";
+  if (has("systemui", "permissioncontroller", "vpndialogs")) return "חלון של המערכת";
+  if (has("netflix", "amazon", "disney")) return "אפליקציית סרטים";
+  if (has("launcher", "tvlauncher", "leanback")) return "מסך הבית של הקופסה";
+  return "אפליקציה אחרת";
+}
+
 /** "What is on the screen now", read from the box's answer, in the gabbai's words. */
 export function describeStatus(output: string): string {
   const pkg = /([a-zA-Z0-9_.]+)\/[a-zA-Z0-9_.$]+/.exec(output)?.[1] ?? "";
   const asleep = /mWakefulness=(Asleep|Dozing)/.test(output);
-  const p = pkg.toLowerCase();
-  const what = !pkg
-    ? "לא ידוע"
-    : pkg === APP
-      ? "הלוח"
-      : p.includes("youtube")
-        ? "אפליקציית הסרטונים"
-        : p.includes("settings")
-          ? "ההגדרות של הקופסה"
-          : p.includes("tailscale")
-            ? "אפליקציית הרשת הפרטית"
-            : p.includes("launcher")
-              ? "מסך הבית של הקופסה"
-              : pkg;
+  const what = pkg ? appName(pkg) : "לא ידוע";
   return asleep ? `הקופסה ישנה (המסך שלה כבוי). מאחור: ${what}` : `על המסך: ${what}`;
 }
 
 async function sendBoxCommand(deviceId: string, command: string): Promise<BoxCommandRow> {
-  const { data, error } = await tvDb.from("tv_box_commands").insert({ device_id: deviceId, command }).select("id, command, status, exit_code, output, created_at").single();
+  const { data, error } = await tvDb.from("tv_box_commands").insert({ device_id: deviceId, command }).select(COLUMNS).single();
   if (error) throw new Error(error.message);
   return data as BoxCommandRow;
 }
 
-async function waitForBox(id: number, timeoutMs = 75_000): Promise<BoxCommandRow | null> {
+/**
+ * The command's row once the box has answered; on running out of time, the last row read (or null), so a
+ * command the box took and is still running is not said as a box that did not answer.
+ */
+async function waitForBox(id: number, timeoutMs = 75_000): Promise<{ row: BoxCommandRow | null; timedOut: boolean }> {
   const started = Date.now();
+  let last: BoxCommandRow | null = null;
   while (Date.now() - started < timeoutMs) {
     await new Promise((r) => setTimeout(r, 2500));
-    const { data } = await tvDb.from("tv_box_commands").select("id, command, status, exit_code, output, created_at").eq("id", id).maybeSingle();
+    const { data } = await tvDb.from("tv_box_commands").select(COLUMNS).eq("id", id).maybeSingle();
     const row = data as BoxCommandRow | null;
-    if (row && row.status !== "pending" && row.status !== "running") return row;
+    if (!row) continue;
+    if (row.status !== "pending" && row.status !== "running") return { row, timedOut: false };
+    last = row;
   }
-  return null;
+  return { row: last, timedOut: true };
 }
 
 export function BoxControl({ deviceId, deviceName }: { deviceId: string; deviceName: string }) {
@@ -108,13 +141,22 @@ export function BoxControl({ deviceId, deviceName }: { deviceId: string; deviceN
     queryKey: ["tv-box-commands", deviceId],
     enabled: admin && open,
     queryFn: async () => {
-      const { data, error } = await tvDb.from("tv_box_commands").select("id, command, status, exit_code, output, created_at").eq("device_id", deviceId).order("id", { ascending: false }).limit(8);
+      const { data, error } = await tvDb.from("tv_box_commands").select(COLUMNS).eq("device_id", deviceId).order("id", { ascending: false }).limit(8);
       if (error) throw new Error(error.message);
       return (data ?? []) as BoxCommandRow[];
     },
+    // A command the box has not finished: its answer shows here when it comes, without reopening.
+    refetchInterval: (query) =>
+      query.state.data?.some((c) => {
+        const { status } = shownStatus(c, Date.now());
+        return status === "pending" || status === "running";
+      })
+        ? 5000
+        : false,
   });
 
   if (!admin) return null;
+  const now = Date.now();
 
   const run = async (key: string, title: string, command: string, done: string) => {
     setBusy(key);
@@ -122,9 +164,12 @@ export function BoxControl({ deviceId, deviceName }: { deviceId: string; deviceN
     try {
       const sent = await sendBoxCommand(deviceId, command);
       // A box that is restarting says "sent" first and nothing after: not waited for.
-      const result = await waitForBox(sent.id);
+      const { row: result, timedOut } = await waitForBox(sent.id);
       if (!alive.current) return;
-      if (!result) {
+      if (timedOut && result?.status === "running") {
+        // The box took it, so it is up, online and listening: it has only not finished (or runs one before it).
+        setAnswer({ title, ok: false, text: "הקופסה קיבלה את הפקודה ועוד לא סיימה. התשובה תופיע ברשימת הפקודות האחרונות." });
+      } else if (timedOut || !result) {
         setAnswer({ title, ok: false, text: "הקופסה לא ענתה. היא כבויה או ישנה, אין לה אינטרנט, או שהשליטה מכאן עוד לא הופעלה בה." });
       } else if (result.status === "done") {
         const text = key === "status" ? describeStatus(result.output ?? "") : done || (result.output ?? "").trim() || "בוצע";
@@ -204,13 +249,19 @@ export function BoxControl({ deviceId, deviceName }: { deviceId: string; deviceN
             <div className="space-y-1" data-testid="box-history">
               <div className="text-xs font-medium">הפקודות האחרונות</div>
               <ul className="space-y-1 text-xs">
-                {history.data!.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-baseline gap-x-2 rounded border px-2 py-1">
-                    <span className="text-muted-foreground">{new Date(c.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
-                    <span className="min-w-0 flex-1 truncate" dir="auto">{commandName(c.command)}</span>
-                    <span className={c.status === "done" ? "text-emerald-700 dark:text-emerald-400" : c.status === "failed" || c.status === "expired" ? "text-red-700 dark:text-red-400" : ""}>{STATUS_NAMES[c.status]}</span>
-                  </li>
-                ))}
+                {history.data!.map((c) => {
+                  const shown = shownStatus(c, now);
+                  return (
+                    <li key={c.id} className="flex flex-wrap items-baseline gap-x-2 rounded border px-2 py-1">
+                      <span className="text-muted-foreground">{new Date(c.created_at).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                      <span className="min-w-0 flex-1 truncate" dir="auto">{commandName(c.command)}</span>
+                      <span className={shown.status === "done" ? "text-emerald-700 dark:text-emerald-400" : shown.status === "failed" || shown.status === "expired" ? "text-red-700 dark:text-red-400" : ""}>
+                        {STATUS_NAMES[shown.status]}
+                        {shown.note ? `: ${shown.note}` : ""}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

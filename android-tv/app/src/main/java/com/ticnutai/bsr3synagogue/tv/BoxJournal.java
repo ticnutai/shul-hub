@@ -222,9 +222,30 @@ final class BoxJournal {
             case Intent.ACTION_DREAMING_STOPPED:
                 note(c, "info", "box-dream", "שומר המסך ירד", null, 0);
                 break;
-            case Intent.ACTION_TIME_CHANGED:
-                JournalStore.timeChanged(c);
+            case Intent.ACTION_TIME_CHANGED: {
+                // A clock that jumped (or whose jump could not be measured): 03:45 was armed for the date the clock
+                // said then, so both alarms are armed again for the real one. Not on every small correction: that
+                // could move a nightly alarm already in its window to tomorrow, and keep putting the keepalive off.
+                boolean jumped = false;
+                try {
+                    jumped = JournalStore.timeChanged(c);
+                } catch (Throwable t) {
+                    Log.w(TAG, "Clock change not written: " + t.getMessage());
+                }
+                if (jumped) {
+                    try {
+                        NightlyRestart.schedule(c);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Could not arm the nightly restart again: " + t.getMessage());
+                    }
+                    try {
+                        Keepalive.schedule(c);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Could not arm the keepalive again: " + t.getMessage());
+                    }
+                }
                 break;
+            }
             case PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED:
                 if (pm != null) powerChange(c, "idle", pm.isDeviceIdleMode(),
                     "הקופסה נכנסה למצב חיסכון עמוק ב-" + JournalStore.hhmm(wall) + " (השעונים והרשת נדחים)",

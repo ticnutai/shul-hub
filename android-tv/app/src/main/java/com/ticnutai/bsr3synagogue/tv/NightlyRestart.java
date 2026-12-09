@@ -5,10 +5,12 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 
 import org.json.JSONObject;
@@ -40,6 +42,14 @@ public class NightlyRestart extends BroadcastReceiver {
     private static final long WINDOW_MS = 10 * 60_000L;
     /** A board that came up within the hour is fresh already (power cut, or last night's restart ran late). */
     private static final long MIN_UPTIME_MS = 60 * 60_000L;
+    /** When the alarm was armed for, on the wall clock (schedule). */
+    private static final String EXTRA_DUE = "due";
+    /** The same moment on the time-since-boot clock, which setting the clock does not move. */
+    private static final String EXTRA_DUE_EL = "dueEl";
+    /** Further than this from its time, the alarm did not come from tonight's 03:45. */
+    private static final long LATE_MS = 2 * 60 * 60_000L;
+    /** The wall clock and the time since boot disagreeing by more than this: the clock was set in between. */
+    private static final long CLOCK_SET_MS = 10 * 60_000L;
 
     /** Set by MainActivity: when the current screen was created, 0 when there is none. */
     static volatile long boardCreatedAt = 0;
@@ -54,9 +64,13 @@ public class NightlyRestart extends BroadcastReceiver {
         next.set(Calendar.MINUTE, MINUTE);
         next.set(Calendar.SECOND, 0);
         next.set(Calendar.MILLISECOND, 0);
-        if (next.getTimeInMillis() <= System.currentTimeMillis()) next.add(Calendar.DAY_OF_YEAR, 1);
+        long nowWall = System.currentTimeMillis();
+        if (next.getTimeInMillis() <= nowWall) next.add(Calendar.DAY_OF_YEAR, 1);
 
-        Intent intent = new Intent(context, NightlyRestart.class).setAction(ACTION);
+        // The moment it was armed for rides along, on both clocks (FLAG_UPDATE_CURRENT replaces it): see onReceive.
+        Intent intent = new Intent(context, NightlyRestart.class).setAction(ACTION)
+            .putExtra(EXTRA_DUE, next.getTimeInMillis())
+            .putExtra(EXTRA_DUE_EL, SystemClock.elapsedRealtime() + (next.getTimeInMillis() - nowWall));
         PendingIntent pending = PendingIntent.getBroadcast(
             context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         try {
@@ -73,17 +87,59 @@ public class NightlyRestart extends BroadcastReceiver {
         if (intent == null || !ACTION.equals(intent.getAction())) return;
         BoardApp.markVia("nightly");
         schedule(context); // tomorrow, whatever happens next
+        // A box with no clock battery boots in its firmware's year, and the boot arms 03:45 of that day.
+        // When network time sets the real clock that alarm is long past and fires at once - in the
+        // afternoon. Not the night: no restart and no nightly line; the alarm was just armed again for the
+        // real 03:45. A night alarm the system held back past 05:00 is not run either: the board is not
+        // restarted at dawn, and the page reloaded itself at 03:30 anyway. (Alarms armed before this
+        // version carry no time: the hour of the night alone decides.) Only a board that is up is left
+        // alone: one that is not running is opened at any hour, as act() explains.
+        final long created = boardCreatedAt;
+        try {
+            long due = intent.getLongExtra(EXTRA_DUE, 0), dueEl = intent.getLongExtra(EXTRA_DUE_EL, 0);
+            long now = System.currentTimeMillis(), el = SystemClock.elapsedRealtime();
+            int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            boolean night = hour >= HOUR && hour < HOUR + 2 && (due <= 0 || Math.abs(now - due) < LATE_MS);
+            if (!night && created == 0) {
+                Log.i(TAG, "Nightly alarm came out of the night hours, but the board was not running; opening it");
+            } else if (!night) {
+                // Why, as it was: the clock was set (the two clocks disagree about how long it has been),
+                // or the alarm came late (they agree), or - an alarm with no time - only that it came out of hours.
+                boolean clockSet = due > 0 && dueEl > 0 && Math.abs((now - due) - (el - dueEl)) > CLOCK_SET_MS;
+                long late = clockSet || due <= 0 ? 0 : Math.max(0, dueEl > 0 ? el - dueEl : now - due);
+                String msg;
+                if (clockSet) {
+                    Log.i(TAG, "Nightly alarm out of its time (the clock was set after it was armed); moved to the next 03:45");
+                    msg = "השעון של הקופסה כוון אחרי שההפעלה הלילית נקבעה, ולכן היא לא רצה עכשיו (" + JournalStore.hhmm(now) + ") ונקבעה מחדש ל-03:45";
+                } else if (late > CLOCK_SET_MS) {
+                    Log.i(TAG, "Nightly alarm came " + (late / 60_000) + " minutes late, out of the night; moved to the next 03:45");
+                    msg = "ההפעלה הלילית הגיעה באיחור של " + JournalStore.span(late) + " (המערכת דחתה אותה), ולכן לא רצה ב-"
+                        + JournalStore.hhmm(now) + ", אחרי שעות הלילה; היא נקבעה מחדש ל-03:45";
+                } else {
+                    Log.i(TAG, "Nightly alarm came out of the night hours; moved to the next 03:45");
+                    msg = "ההפעלה הלילית הגיעה ב-" + JournalStore.hhmm(now) + ", מחוץ לשעות הלילה, ולכן לא רצה; היא נקבעה מחדש ל-03:45";
+                }
+                try {
+                    BoxJournal.note(context.getApplicationContext(), late > CLOCK_SET_MS ? "warn" : "info", "box-alarm", msg,
+                        new JSONObject().put("due", due).put("firedAt", now).put("clockSet", clockSet).put("lateMs", late), 0);
+                } catch (Throwable ignored) { /* skipped all the same */ }
+                return;
+            }
+        } catch (Throwable ignored) { /* the night's run goes ahead as before */ }
         final String branch = act(context);
         try {
-            note(context.getApplicationContext(), goAsync(), branch);
+            note(context.getApplicationContext(), goAsync(), branch, created);
         } catch (Throwable ignored) { /* the restart comes first */ }
     }
 
     /**
      * The night's restart in the box's journal, always (it is the one moment each night the app is sure
      * to be asked to act): what it found and did, and - 5 seconds later - whether the screen is on.
+     *
+     * A start is not reported back (Android 10+ drops a blocked background start silently), so "opened"
+     * is said only when a new board screen was created by then: `created` is the one act() found.
      */
-    private static void note(Context c, PendingResult pending, String branch) {
+    private static void note(Context c, PendingResult pending, String branch, long created) {
         PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         final boolean interactive = pm == null || pm.isInteractive();
         final boolean blocked = NetWatch.blocked();
@@ -93,10 +149,20 @@ public class NightlyRestart extends BroadcastReceiver {
             try {
                 String state = interactive ? "הקופסה הייתה ערה" : "הקופסה הייתה ישנה, המסך כבוי";
                 if (blocked) state += " והאינטרנט חסום לאפליקציה";
+                long now = boardCreatedAt;
+                boolean came = now != 0 && now != created;
+                boolean noOverlay = false;
+                try {
+                    noOverlay = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        && !Settings.canDrawOverlays(c) && !BoardGuard.isHomeScreen(c);
+                } catch (Throwable ignored) { /* said without it */ }
+                String why = noOverlay ? " (כנראה כי לאפליקציה אין הרשאה להופיע מעל אפליקציות אחרות)" : "";
                 String did;
                 switch (branch) {
-                    case "opened": did = "הלוח לא היה פתוח, ונפתח"; break;
-                    case "restarted": did = "הלוח נפתח מחדש"; break;
+                    case "opened": did = came ? "הלוח לא היה פתוח, ונפתח"
+                        : "הלוח לא היה פתוח; האפליקציה ביקשה לפתוח אותו, אבל הוא עוד לא נפתח" + why; break;
+                    case "restarted": did = came ? "הלוח נפתח מחדש"
+                        : "האפליקציה ביקשה לפתוח את הלוח מחדש, אבל הוא עוד לא נפתח מחדש" + why; break;
                     case "offline": did = ""; break;
                     case "fresh": did = ""; break;
                     default: did = "פתיחת הלוח נכשלה"; break;
@@ -104,8 +170,9 @@ public class NightlyRestart extends BroadcastReceiver {
                 String msg = "offline".equals(branch) ? "ההפעלה הלילית דולגה: אין אינטרנט, הלוח שעל המסך נשאר"
                     : "fresh".equals(branch) ? "ההפעלה הלילית דולגה: הלוח עלה לפני פחות משעה"
                     : "ההפעלה הלילית (" + JournalStore.hhmm(firedWall) + "): " + state + "; " + did + ". אחרי 5 שניות המסך " + (after ? "דלוק" : "כבוי");
-                BoxJournal.note(c, "info", "box-alarm", msg, new JSONObject().put("branch", branch).put("interactive", interactive)
-                    .put("blocked", blocked).put("screenAfter", after), JournalStore.PIN);
+                boolean asked = "opened".equals(branch) || "restarted".equals(branch);
+                BoxJournal.note(c, asked && !came ? "warn" : "info", "box-alarm", msg, new JSONObject().put("branch", branch).put("interactive", interactive)
+                    .put("blocked", blocked).put("screenAfter", after).put("opened", asked && came).put("noOverlay", noOverlay), JournalStore.PIN);
             } catch (Throwable t) {
                 Log.w(TAG, "Nightly restart not written: " + t.getMessage());
             } finally {

@@ -7,6 +7,8 @@ import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * Brings the board back up after the TV is powered on.
  *
@@ -38,6 +40,8 @@ public class BootReceiver extends BroadcastReceiver {
     private static final String TAG = "ShulHubTvBoot";
     private static final String QUICKBOOT = "android.intent.action.QUICKBOOT_POWERON";
     private static final String QUICKBOOT_HTC = "com.htc.intent.action.QUICKBOOT_POWERON";
+    /** The missing-permission warning, written once per process. */
+    private static final AtomicBoolean warned = new AtomicBoolean(false);
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -70,9 +74,21 @@ public class BootReceiver extends BroadcastReceiver {
             // Say it plainly: the system is about to drop this silently.
             Log.w(TAG, "Boot (" + action + ") received, but 'display over other apps' is not granted, "
                 + "so Android will block opening the board. Grant it: node scripts/tv-control.mjs autostart");
-            // Kept in memory until the box's storage opens (JournalStore), and sent with the rest.
-            BoxJournal.note(context, "warn", "box-settings",
-                "לאפליקציה אין הרשאה לפתוח את הלוח מעצמה (ההרשאה להופיע מעל אפליקציות אחרות), ולכן אחרי הדלקה או עדכון הלוח לא ייפתח לבד", null, 0);
+            // Kept in memory until the box's storage opens (JournalStore), and sent with the rest. Once per
+            // process: every boot sends LOCKED_BOOT_COMPLETED and then BOOT_COMPLETED (some boxes QUICKBOOT
+            // too) to the same process, and the second warning read in the journal as the problem repeating.
+            // LOCKED_BOOT_COMPLETED is left to BOOT_COMPLETED, which always follows it - and by then the
+            // home screen can be read (before the unlock the board's screen is not visible to the system).
+            if (!Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action) && warned.compareAndSet(false, true)) {
+                try {
+                    // On a box whose home screen is the board the system itself opens it after a boot
+                    // or an update; what the permission still decides is bringing it back in front.
+                    String msg = BoardGuard.isHomeScreen(context)
+                        ? "לאפליקציה אין הרשאה לפתוח את הלוח מעצמה (ההרשאה להופיע מעל אפליקציות אחרות). הלוח הוא מסך הבית ולכן ייפתח אחרי הדלקה, אבל ייתכן שלא יחזור למסך לבד כשמשהו אחר מעליו"
+                        : "לאפליקציה אין הרשאה לפתוח את הלוח מעצמה (ההרשאה להופיע מעל אפליקציות אחרות), ולכן אחרי הדלקה או עדכון הלוח לא ייפתח לבד";
+                    BoxJournal.note(context, "warn", "box-settings", msg, null, 0);
+                } catch (Throwable ignored) { /* the start below comes first */ }
+            }
         }
 
         try {

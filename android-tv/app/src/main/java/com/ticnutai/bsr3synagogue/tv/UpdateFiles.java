@@ -116,14 +116,15 @@ final class UpdateFiles {
      * one-time permission screen was opened instead (the next OK installs).
      */
     static boolean install(Context c) throws Exception {
-        File apk = apkFile(c);
-        if (!apk.exists()) throw new Exception("nothing downloaded");
         // Android's own screens, opened by the board for a person to press OK: the guard lets them be.
-        BoardGuard.pause(c, 10);
+        // It is paused only right before a screen really opens, so a call with nothing downloaded leaves it on guard.
+        // The permission screen first, and without a file: the board asks for it ("allow") on a box
+        // that is already up to date, where there is nothing downloaded.
         if (!canInstall(c)) {
             Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + c.getPackageName()));
             settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            BoardGuard.pause(c, 10);
             try {
                 c.startActivity(settings);
             } catch (Exception ignored) {
@@ -131,10 +132,13 @@ final class UpdateFiles {
             }
             return true;
         }
+        File apk = apkFile(c);
+        if (!apk.exists()) throw new Exception("nothing downloaded");
         Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", apk);
         Intent intent = new Intent(Intent.ACTION_VIEW);
         intent.setDataAndType(uri, "application/vnd.android.package-archive");
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        BoardGuard.pause(c, 10);
         c.startActivity(intent);
         return false;
     }

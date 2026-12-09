@@ -45,9 +45,15 @@ final class AutoUpdate {
     private static final int QUIET_FROM = 2;
     private static final int QUIET_TO = 5;
     private static final String PREFS = "auto-update";
+    // A version whose file Android refused is not fetched again by the timer before the next night
+    // ("עדכון עכשיו" still fetches it), so a bad
+    // tv.apk is not downloaded every three hours - but a re-published one under the same number
+    // is still picked up.
+    private static final long FAILED_RETRY_MS = 20L * 60 * 60 * 1000;
 
     private static boolean started;
-    private static long lastCheck;
+    // Written by InstallResult on the main thread as well as by tick.
+    private static volatile long lastCheck;
     private static ScheduledExecutorService executor;
 
     private AutoUpdate() {}
@@ -105,7 +111,11 @@ final class AutoUpdate {
                 p.edit().remove("lastError").apply();
                 long code = v.optLong("versionCode", 0);
                 String url = v.optString("apk", "");
-                if (code > installed && UpdateFiles.allowed(url)) {
+                // "עדכון עכשיו" always fetches: the person pressing it may just have re-published the
+                // file (signed with the right key under the same number) and must not wait a night.
+                boolean refused = !now && code == p.getLong("failedCode", 0)
+                    && t - p.getLong("failedAt", 0) < FAILED_RETRY_MS;
+                if (code > installed && !refused && UpdateFiles.allowed(url)) {
                     UpdateFiles.download(c, url, null);
                     p.edit().putLong("readyCode", code).putString("readyName", v.optString("versionName")).apply();
                     have = true;
@@ -114,10 +124,42 @@ final class AutoUpdate {
             if (!have || !silentCapable() || !UpdateFiles.canInstall(c)) return;
             if (!now && !quietHours()) return;
             if (!now && p.getBoolean("needsUser", false)) return;
-            installSilently(c, p.getLong("readyCode", 0));
+            ready = p.getLong("readyCode", 0);
+            // The file must be the version the website announced, and newer than this one: a tv.apk
+            // older than its tv-version.json would otherwise be reinstalled every 20 minutes all night.
+            long inFile = archiveCode(c, apk);
+            if (inFile != ready || inFile <= installed) {
+                dropReady(c, ready, "file is " + inFile + ", expected " + ready);
+                return;
+            }
+            installSilently(c, ready);
         } catch (Exception e) {
             p.edit().putString("lastError", String.valueOf(e.getMessage())).apply();
         }
+    }
+
+    /** The version inside a downloaded APK, or -1 when Android cannot read it as one. */
+    private static long archiveCode(Context c, File apk) {
+        PackageInfo a = c.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+        if (a == null) return -1;
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? a.getLongVersionCode() : a.versionCode;
+    }
+
+    /**
+     * The fetched file cannot be installed (Android refused it, or it is not the announced
+     * version). Throw it away and ask the website again at the next tick: otherwise the box kept
+     * re-committing the same bad file every night, never looked at tv-version.json again, and a
+     * correctly signed tv.apk published after it never reached the box.
+     */
+    static void dropReady(Context c, long code, String why) {
+        //noinspection ResultOfMethodCallIgnored
+        UpdateFiles.apkFile(c).delete();
+        SharedPreferences.Editor e = prefs(c).edit()
+            .remove("readyCode").remove("readyName").remove("needsUser")
+            .putString("lastResult", why);
+        if (code > 0) e.putLong("failedCode", code).putLong("failedAt", System.currentTimeMillis());
+        e.apply();
+        lastCheck = 0;
     }
 
     private static boolean quietHours() {
@@ -143,7 +185,7 @@ final class AutoUpdate {
                 while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                 session.fsync(out);
             }
-            Intent result = new Intent(c, InstallResult.class);
+            Intent result = new Intent(c, InstallResult.class).putExtra(InstallResult.EXTRA_CODE, code);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
             PendingIntent pending = PendingIntent.getBroadcast(c, id, result, flags);

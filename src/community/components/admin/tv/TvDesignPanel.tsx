@@ -38,6 +38,7 @@ import { PicturesTab } from "./PicturesTab";
 import {
   ALERT_EVENT_LABELS,
   DEFAULT_TV_CONFIG,
+  isCustomBlock,
   normalizeTvConfig,
   configForDevice,
   editForDevice,
@@ -56,6 +57,7 @@ import {
   type PortableIllustration,
 } from "@/tv/illustrated";
 import { editOccasionDesign, occasionLook, wearForOccasion } from "@/tv/occasionDesign";
+import { BLOCKS } from "@/tv/blocks";
 import { SHABBAT_ID, nextDateOf, occasionPagesNow, readOccasions } from "@/tv/occasions";
 import { editPage, pageAt, pageLook, readPages } from "@/tv/partPages";
 import { isAllowedEdit } from "@/tv/records";
@@ -67,6 +69,7 @@ import {
   THEME_VAR_LABELS,
   type ThemeVar,
 } from "@/tv/themes";
+import { dayScreen, readScreens } from "@/tv/screens";
 import { applyImport, buildExport, exportFileName, parseImport, planIllustrations } from "@/tv/transfer";
 import { downloadFile } from "@/tv/workspaceTransfer";
 
@@ -117,6 +120,58 @@ import { commitRecordEdits } from "./tvRecords";
  * draft; consecutive edits of the same field (dragging a colour picker)
  * collapse into one history step so undo stays meaningful.
  */
+
+/**
+ * What the editor does when the screen the preview was sent to (`id`, as
+ * previewScreen holds it) is not among the preview's slides:
+ * - "wait": the board's data is still loading - a screen of prayers or
+ *   announcements is not built yet, so it is not missing; ask again when it is in.
+ * - "note": it is on, and shows at other times only (a weekdays-only screen on
+ *   Shabbat): say so, and forget it.
+ * - "quiet": no time would show it - gone (deleted), switched off, a screen of
+ *   pictures with no pictures, an occasion with no screen of its own, a screen
+ *   with nothing to show but the bars, or any screen of a board that builds
+ *   none (nothing saved in the composer, or a board of parts) - so the note
+ *   "choose another time" would be false: forget it without a word (where it is
+ *   switched or deleted the gabbai sees that already).
+ * `loaded`: every source of the board's data has come in. `config`: the board
+ * being shown (the preview's own); `occasions`: the board's occasions.
+ */
+export function missingPreviewScreen(
+  id: string,
+  loaded: boolean,
+  config: Pick<TvConfig, "galleries"> & Partial<TvConfig>,
+  occasions: { id: string; enabled: boolean; display?: string }[],
+): "wait" | "note" | "quiet" {
+  if (!loaded) return "wait";
+  if (id.startsWith("gallery:")) {
+    const g = config.galleries.find((x) => `gallery:${x.id}` === id);
+    return !g || !g.enabled || !g.pictures.length ? "quiet" : "note";
+  }
+  if (id.startsWith("occasion:")) {
+    const o = occasions.find((x) => `occasion:${x.id}` === id);
+    // "בלי מסך משלו" (display "off"): only its bar at the foot, never a screen of its own.
+    return !o || !o.enabled || o.display === "off" ? "quiet" : "note";
+  }
+  // The board builds its screens (screen:<id>) only from screens saved in the
+  // composer, and not on a board of parts (buildSlides): the screens read from
+  // the old fields are never slides of their own.
+  if (!config.screens?.length || config.screenLayout === "composition") return "quiet";
+  const s = readScreens(config).find((x) => x.id === id);
+  // A screen is built only with a body, as compose() decides it: the zmanim, a
+  // block with slides, or a box added by hand that still exists. The bars alone,
+  // a running line, a deleted box - and a screen of Shabbat or a festival,
+  // which is an occasion now - are never shown.
+  const body =
+    !!s &&
+    s.blocks.some(
+      (b) =>
+        b.block === "zmanim" ||
+        !!BLOCKS.find((x) => x.id === b.block)?.slideKind ||
+        (isCustomBlock(b.block) && (config.customBoxes ?? []).some((c) => c.id === b.block)),
+    );
+  return !s || !body || dayScreen(s) ? "quiet" : "note";
+}
 
 /* ---------------------------------------------------------------- panel -- */
 
@@ -377,6 +432,8 @@ function TvDesignPanelContent({ studio = false }: { studio?: boolean } = {}) {
   /** Which screen the composer has open. Not part of the board; the editor's own place. */
   const [composerScreen, setComposerScreen] = useState(0);
   const board = useTvSlides(view, simulatedNow);
+  /** Every source of the board's data is in: until then a screen missing from the preview may just not be built yet. */
+  const boardLoaded = [board.data.settings, board.data.minyanim, board.data.categories, board.data.announcements, board.data.shiurim, board.data.overrides].every((d) => d != null);
   /**
    * The design an occasion dresses the screens in at the preview's moment
    * (הושענא רבה in carved wood). The screens and the connected-screens tab
@@ -641,8 +698,20 @@ function TvDesignPanelContent({ studio = false }: { studio?: boolean } = {}) {
     // An occasion's screen is its card, or its own screen (occasion:<id>:screen).
     const target = previewScreen.startsWith("occasion:") || previewScreen.startsWith("gallery:") ? previewScreen : `screen:${previewScreen}`;
     const i = board.slides.findIndex((s) => s.id === target || s.id.startsWith(`${target}:`));
-    if (i >= 0) setPreviewIndex(i);
-  }, [previewScreen, board.slides]);
+    if (i >= 0) return setPreviewIndex(i);
+    // Not on the board at the moment the preview shows (a weekdays-only screen
+    // on Shabbat, say): say so, and forget it so the preview does not jump to
+    // it later on its own. While the data is still loading, wait: the slides
+    // are never empty (a "learning" slide stands in), so they cannot tell. Said
+    // nothing where no other time shows it either - gone, switched off, a
+    // screen of pictures with no pictures, or of only the bars (missingPreviewScreen).
+    // One note at a time: every edit in the composer chooses the screen again.
+    const missing = missingPreviewScreen(previewScreen, boardLoaded, view, readOccasions(state.present));
+    if (missing === "wait") return;
+    if (missing === "note") toast.info("המסך הזה לא מוצג בזמן שנבחר בהדמיה - אפשר לבחור זמן אחר כדי לראות אותו", { id: "preview-screen-missing" });
+    setPreviewScreen(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the occasions, screens and pictures are read only to word the note
+  }, [previewScreen, board.slides, boardLoaded]);
   const index = Math.min(previewIndex, Math.max(board.slides.length - 1, 0));
   const current = board.slides[index];
 

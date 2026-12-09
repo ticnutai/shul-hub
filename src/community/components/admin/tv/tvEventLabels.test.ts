@@ -20,12 +20,24 @@ const BOX_KINDS = [
   "box-settings", "box-clock", "box-update", "box-history", "box-before-silence", "box-day", "box-trimmed", "server-gap",
 ];
 
+// Every kind the board's page writes (src/tv), and the server's "paired".
+const BOARD_KINDS = ["boot", "outage", "js-error", "command", "snapshot", "background", "update", "watchdog", "clipped", "paired"];
+
 describe("the names of the log's lines", () => {
   it("has a Hebrew name for every kind the box and the server write", () => {
     for (const kind of BOX_KINDS) {
       expect(KIND_LABELS[kind], kind).toBeTruthy();
       expect(kindLabel(kind)).not.toBe("אירוע אחר");
     }
+  });
+
+  it("has a Hebrew name for every kind the board's page writes", () => {
+    for (const kind of BOARD_KINDS) {
+      expect(KIND_LABELS[kind], kind).toBeTruthy();
+      expect(kindLabel(kind)).not.toBe("אירוע אחר");
+    }
+    // The page's update and the box's are told apart.
+    expect(kindLabel("update")).not.toBe(kindLabel("box-update"));
   });
 
   it("names no kind in English", () => {
@@ -43,6 +55,8 @@ describe("the names of the log's lines", () => {
   it("loads for every screen every kind the outage column reads", () => {
     // Otherwise a verdict ("the server did not answer") is found only in the one-screen view.
     for (const kind of OUTAGE_EVIDENCE_KINDS) expect(BOX_VERDICT_KINDS as readonly string[], kind).toContain(kind);
+    // And the box's signs of life in a quiet night: else "the page itself stopped" reads as "nothing arrived".
+    for (const kind of ["box-day", "box-guard", "box-alarm"]) expect(BOX_VERDICT_KINDS as readonly string[], kind).toContain(kind);
   });
 
   it("loads every box problem for every screen, not only the verdict kinds", () => {

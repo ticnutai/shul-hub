@@ -76,7 +76,7 @@ export interface Gallery {
   title: string;
   /** The pictures' captions under them. */
   captions: boolean;
-  /** "weekdays": not while Shabbat or a festival is on the board. */
+  /** "weekdays": not on Shabbat or a festival - by the calendar, whether or not its card is on the board (useBoardData). */
   days: 'all' | 'weekdays';
   /** A slow zoom on each picture while it is on. */
   motion: boolean;

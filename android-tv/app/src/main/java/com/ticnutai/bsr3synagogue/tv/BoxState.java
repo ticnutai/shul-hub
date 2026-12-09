@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -133,6 +134,7 @@ final class BoxState {
     }
 
     private static String lastDay = "";
+    private static boolean sinceKept = false;
 
     /**
      * On `io`: the line appended (no sync: a minute lost to a power cut costs nothing), old days removed.
@@ -150,6 +152,12 @@ final class BoxState {
             String d = day(o.optLong("t"));
             try (FileOutputStream out = new FileOutputStream(file(c, d), true)) {
                 out.write((o.toString() + "\n").getBytes(StandardCharsets.UTF_8));
+            }
+            if (!sinceKept) {
+                // Since when minutes are kept at all: the day summary does not count the hours before it as silent.
+                SharedPreferences prefs = c.getSharedPreferences(JournalStore.PREFS, Context.MODE_PRIVATE);
+                if (!prefs.contains("state_since")) prefs.edit().putLong("state_since", o.optLong("t")).apply();
+                sinceKept = true;
             }
             if (!d.equals(lastDay)) {
                 lastDay = d;
@@ -200,7 +208,9 @@ final class BoxState {
     /** One minute in words: everything for the first, only what changed for the rest. */
     private static String words(JSONObject o, JSONObject before) {
         List<String> p = new ArrayList<>();
-        if (before == null || o.optBoolean("inter") != before.optBoolean("inter")) p.add(o.optBoolean("inter") ? "המסך דלוק" : "המסך כבה");
+        // The first minute says how the screen stood, not that it went off then: it may have been dark for hours.
+        if (before == null || o.optBoolean("inter") != before.optBoolean("inter"))
+            p.add(o.optBoolean("inter") ? "המסך דלוק" : before == null ? "המסך כבוי" : "המסך כבה");
         if (before == null || o.optBoolean("front") != before.optBoolean("front")) p.add(o.optBoolean("front") ? "הלוח על המסך" : "הלוח לא על המסך");
         String n = netWords(o);
         if (before == null || !n.equals(netWords(before))) p.add(before != null && o.optBoolean("blk") ? "האינטרנט נחסם לאפליקציה" : n);
@@ -213,7 +223,11 @@ final class BoxState {
 
     /**
      * When a silence ends (a gap in the app's run, or a network outage): the minutes before it, in words -
-     * "10 הדקות לפני השקט: 14:22 הלוח על המסך והאינטרנט עובד; 14:23 המסך כבה; 14:24 האינטרנט נחסם לאפליקציה".
+     * "10 הדקות האחרונות שנרשמו לפני השקט: 14:22 המסך דלוק והלוח על המסך והאינטרנט עובד; 14:23 המסך כבה; 14:24 האינטרנט נחסם לאפליקציה".
+     *
+     * The stamp and the minute's line keep separate times, so the last line before a power cut can come up to a
+     * minute after the last stamp (`fromWall`): it is still "before". Without a clock (`toWall == fromWall`) only
+     * the boot before's lines are there, and none of them is "after".
      */
     static void beforeSilence(Context context, long fromWall, long toWall) {
         final Context c = context.getApplicationContext();
@@ -224,10 +238,11 @@ final class BoxState {
                 if (!day(toWall).equals(day(fromWall))) all.addAll(read(c, day(toWall)));
                 List<JSONObject> before = new ArrayList<>();
                 JSONObject after = null;
+                boolean noAfter = toWall <= fromWall;
                 for (JSONObject o : all) {
                     long t = o.optLong("t");
-                    if (t <= fromWall + 30_000L && t >= fromWall - 11 * 60_000L) before.add(o);
-                    else if (t >= toWall - 60_000L && after == null) after = o;
+                    if (t >= fromWall - 11 * 60_000L && t <= fromWall + 60_000L && (noAfter || t < toWall)) before.add(o);
+                    else if (!noAfter && t >= toWall - 60_000L && after == null) after = o;
                 }
                 if (before.size() > 10) before = before.subList(before.size() - 10, before.size());
                 if (before.isEmpty()) return;
@@ -246,7 +261,9 @@ final class BoxState {
                     prev = full;
                     kept.put(compact(o));
                 }
-                String msg = before.size() + " הדקות לפני השקט: " + String.join("; ", said);
+                // The lines kept, not a span of minutes: a dozing processor leaves fewer lines than minutes.
+                String msg = JournalStore.count(before.size(), "הדקה האחרונה שנרשמה", "שתי הדקות האחרונות שנרשמו", "הדקות האחרונות שנרשמו")
+                    + " לפני השקט: " + String.join("; ", said);
                 if (after != null) {
                     String w = words(after, null);
                     msg += ". אחרי השקט (" + JournalStore.hhmm(after.optLong("t")) + "): " + w;
@@ -285,10 +302,27 @@ final class BoxState {
             prefs.edit().putString("day_done", yd).apply();
             List<JSONObject> lines = read(c, yd);
             if (lines.isEmpty()) return;
+            Collections.sort(lines, (a, b) -> Long.compare(a.optLong("t"), b.optLong("t")));
+            // The day as the calendar has it: 23 or 25 hours when the clock moves for summer time.
+            Calendar d0 = Calendar.getInstance();
+            d0.setTimeInMillis(y.getTimeInMillis());
+            d0.set(Calendar.HOUR_OF_DAY, 0);
+            d0.set(Calendar.MINUTE, 0);
+            d0.set(Calendar.SECOND, 0);
+            d0.set(Calendar.MILLISECOND, 0);
+            Calendar d1 = (Calendar) d0.clone();
+            d1.add(Calendar.DAY_OF_YEAR, 1);
+            long dayStart = d0.getTimeInMillis(), dayEnd = d1.getTimeInMillis();
+            // Before the first minute ever kept (the day this version came) nothing was silent: nothing was written yet.
+            long since = prefs.getLong("state_since", 0);
+            long at = since > dayStart ? Math.min(since, lines.get(0).optLong("t")) : dayStart;
             int awakeBoard = 0, asleep = 0, net = 0, srvDown = 0, minMem = Integer.MAX_VALUE;
-            long runStart = 0, runEnd = 0, bestStart = 0, bestEnd = 0, prevT = 0;
+            long runStart = 0, runEnd = 0, bestStart = 0, bestEnd = 0, prevT = 0, missingMs = 0;
             for (JSONObject o : lines) {
                 long t = o.optLong("t");
+                // Silence is the gaps between the lines, not 1440 less their count: a minute is a little over 60 seconds.
+                if (t - at > 2 * 60_000L) missingMs += t - at - 60_000L;
+                at = Math.max(at, t);
                 boolean inter = o.optBoolean("inter", true);
                 if (inter && o.optBoolean("front")) awakeBoard += 1;
                 if (!inter) {
@@ -308,8 +342,8 @@ final class BoxState {
                 if (m > 0) minMem = Math.min(minMem, m);
                 prevT = t;
             }
+            if (dayEnd - at > 2 * 60_000L) missingMs += dayEnd - at - 60_000L;
             int count = lines.size();
-            int missing = Math.max(0, 1440 - count);
             List<String> p = new ArrayList<>();
             p.add("הקופסה הייתה ערה עם הלוח " + JournalStore.span(awakeBoard * 60_000L));
             if (asleep > 0) p.add("ישנה " + JournalStore.span(asleep * 60_000L)
@@ -317,7 +351,7 @@ final class BoxState {
             p.add("אינטרנט " + Math.round(100.0 * net / count) + "% מהזמן");
             if (srvDown > 0) p.add("השרת לא ענה " + JournalStore.span(srvDown * 60_000L));
             if (minMem != Integer.MAX_VALUE) p.add("הכי מעט זיכרון פנוי: " + minMem + " מגה");
-            if (missing >= 5) p.add("במשך " + JournalStore.span(missing * 60_000L) + " לא נרשם דבר (הקופסה כבויה או שהמעבד מורדם)");
+            if (missingMs >= 5 * 60_000L) p.add("במשך " + JournalStore.span(missingMs) + " לא נרשם דבר (הקופסה כבויה, המעבד מורדם או שהאפליקציה לא רצה)");
             String dd = yd.substring(6, 8) + "." + yd.substring(4, 6);
             BoxJournal.note(c, "info", "box-day", "סיכום יממה (" + dd + "): " + String.join("; ", p),
                 new JSONObject().put("day", yd).put("minutes", count).put("awakeBoard", awakeBoard).put("asleep", asleep)

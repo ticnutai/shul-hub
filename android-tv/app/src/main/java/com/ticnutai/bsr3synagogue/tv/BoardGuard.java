@@ -55,6 +55,8 @@ public class BoardGuard extends Service {
     private static final int NOTE_ID = 4201;
     private static final String PREFS = "board_guard";
     private static final String PAUSE_UNTIL = "pause_until";
+    private static final String PAUSE_UNTIL_EL = "pause_until_el";
+    private static final String PAUSE_BOOT = "pause_boot";
     private static final long TICK_MS = 5_000L;
     /** Away this long before it is brought back: a system dialog flickers past in less. */
     private static final long GRACE_MS = 10_000L;
@@ -66,6 +68,8 @@ public class BoardGuard extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long awaySince = 0;
+    /** Said once: the board held back after its page's crashes; the box's "allow the key?" question left in front. */
+    private boolean backoffSaid = false, allowQuestionSaid = false;
     private long homeCheckedAt = 0;
     private boolean home = false;
     /** The box asleep: since when, when it was last told to wake, and how many times. */
@@ -113,16 +117,31 @@ public class BoardGuard extends Service {
     /** The board's screens are let be for so many minutes (0 ends a pause). */
     static void pause(Context context, int minutes) {
         int m = Math.max(0, Math.min(MAX_PAUSE_MINUTES, minutes));
-        prefs(context).edit().putLong(PAUSE_UNTIL, m == 0 ? 0 : System.currentTimeMillis() + m * 60_000L).apply();
+        // Kept by the time since boot as well: the wall clock of a box that came up without one jumps when it
+        // is set from the network - right while somebody is setting up its Wi-Fi under this very pause.
+        prefs(context).edit()
+            .putLong(PAUSE_UNTIL, m == 0 ? 0 : System.currentTimeMillis() + m * 60_000L)
+            .putLong(PAUSE_UNTIL_EL, m == 0 ? 0 : SystemClock.elapsedRealtime() + m * 60_000L)
+            .putString(PAUSE_BOOT, m == 0 ? "" : JournalStore.bootKey(context))
+            .apply();
         Log.i(TAG, m == 0 ? "Pause ended" : "Paused for " + m + " minutes");
-        BoxJournal.note(context, "info", "box-guard", m == 0 ? "ההשהיה של השומר הסתיימה" : "השומר הושהה ל-" + m + " דקות (תחזוקה)");
+        BoxJournal.note(context, "info", "box-guard", m == 0 ? "ההשהיה של השומר הסתיימה"
+            : "השומר הושהה " + (m <= 2 ? "ל" : "ל-") + JournalStore.count(m, "דקה אחת", "שתי דקות", "דקות") + " (תחזוקה)");
     }
 
     static boolean paused(Context context) {
-        long until = prefs(context).getLong(PAUSE_UNTIL, 0);
+        SharedPreferences p = prefs(context);
+        long max = MAX_PAUSE_MINUTES * 60_000L;
+        long untilEl = p.getLong(PAUSE_UNTIL_EL, 0);
+        if (untilEl > 0 && JournalStore.bootKey(context).equals(p.getString(PAUSE_BOOT, ""))) {
+            // The same run of the box: the time since boot, which no setting of the clock moves.
+            long el = SystemClock.elapsedRealtime();
+            return untilEl > el && untilEl - el <= max;
+        }
+        long until = p.getLong(PAUSE_UNTIL, 0);
         long now = System.currentTimeMillis();
         // A clock set back must not leave the guard asleep for a year.
-        return until > now && until - now <= MAX_PAUSE_MINUTES * 60_000L;
+        return until > now && until - now <= max;
     }
 
     private static SharedPreferences prefs(Context context) {
@@ -140,20 +159,22 @@ public class BoardGuard extends Service {
         }
     }
 
-    /** Opens the board over whatever is on the screen. */
-    static void bringBoard(Context context, String why) {
+    /** Opens the board over whatever is on the screen; false when it did not even ask (holding back, or an error). */
+    static boolean bringBoard(Context context, String why) {
         try {
             // The board's page crashed again and again: it is let be for a while, or the guard would restart the loop (MainActivity).
             if (MainActivity.rendererBackingOff(context)) {
                 Log.i(TAG, "Board not brought back (" + why + "): its page keeps crashing, waiting");
-                return;
+                return false;
             }
             Intent launch = new Intent(context, MainActivity.class);
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
             context.startActivity(launch);
             Log.i(TAG, "Board brought back to the front: " + why);
+            return true;
         } catch (Exception e) {
             Log.w(TAG, "Could not bring the board back: " + e.getMessage());
+            return false;
         }
     }
 
@@ -259,7 +280,7 @@ public class BoardGuard extends Service {
             d.put("from", JournalStore.iso(from)).put("to", JournalStore.iso(to)).put("gaps", epGaps).put("sleptMs", epSleptMs);
         } catch (Exception ignored) { /* the message is enough */ }
         BoxJournal.noteAt(this, "info", "box-cpu-sleep", "המעבד של הקופסה היה מורדם מ-" + JournalStore.hhmm(from) + " עד " + JournalStore.hhmm(to)
-            + " (" + JournalStore.span(to - from) + ")" + (wakes > 0 ? ". בזמן הזה הקופסה התעוררה לרגע " + wakes + " פעמים ונרדמה שוב מיד" : ""),
+            + " (" + JournalStore.span(to - from) + ")" + (wakes > 0 ? ". בזמן הזה הקופסה התעוררה לרגע " + JournalStore.times(wakes) + " ונרדמה שוב מיד" : ""),
             d, JournalStore.PIN, to);
         BoxEvidence.gapStory(this, from);
         BoxEvidence.usage(this, from - 10 * 60_000L, System.currentTimeMillis());
@@ -277,10 +298,13 @@ public class BoardGuard extends Service {
             homeCheckedAt = now;
             holdCpu(home);
         }
+        // Once the question's window is over, a later one is said again - whatever is in front meanwhile.
+        if (!LoopbackAdb.askingToAllow()) allowQuestionSaid = false;
         if (boardInFront()) {
             awaySince = 0;
             asleepSince = 0;
             wakeTries = 0;
+            backoffSaid = false;
             return;
         }
         // Asleep, nothing is in front of anything: the board is "not in front" only because the screen
@@ -298,14 +322,31 @@ public class BoardGuard extends Service {
             awaySince = 0;
             return;
         }
+        // The box asks on its screen whether to allow the board's key (BoxShell, LoopbackAdb): left in front
+        // for a while - the board over it would hide the one question that opens the box's command line.
+        if (LoopbackAdb.askingToAllow()) {
+            if (!allowQuestionSaid) {
+                allowQuestionSaid = true;
+                BoxJournal.note(this, "info", "box-guard", "השומר לא מחזיר את הלוח למסך עד 3 דקות, כדי שאפשר יהיה לאשר בקופסה את המפתח של הלוח");
+            }
+            awaySince = 0;
+            return;
+        }
         if (awaySince == 0) {
             awaySince = now;
             BoxJournal.boardCovered(this);
             return;
         }
         if (now - awaySince < GRACE_MS) return;
-        bringBoard(this, "something else was on the screen for " + ((now - awaySince) / 1000) + "s");
-        BoxJournal.note(this, "info", "box-guard", "השומר החזיר את הלוח למסך אחרי " + ((now - awaySince) / 1000) + " שניות");
+        long away = (now - awaySince) / 1000;
+        if (bringBoard(this, "something else was on the screen for " + away + "s")) {
+            backoffSaid = false;
+            BoxJournal.note(this, "info", "box-guard", "השומר החזיר את הלוח למסך אחרי " + away + " שניות");
+        } else if (!backoffSaid && MainActivity.rendererBackingOff(this)) {
+            // Not asked at all: said once, not as a board brought back every ten seconds.
+            backoffSaid = true;
+            BoxJournal.note(this, "warn", "box-guard", "על המסך מוצג משהו אחר, והשומר לא מחזיר את הלוח כי הדף של הלוח קרס שוב ושוב; הוא יחזיר אותו כשתסתיים ההמתנה");
+        }
         // Asked, not seen: if Android refused it, ask again after another while.
         awaySince = now;
     }
@@ -361,6 +402,7 @@ public class BoardGuard extends Service {
                     how = "app";
                 } else if (shell) {
                     try (LoopbackAdb adb = LoopbackAdb.connect(c, 0)) {
+                        BoxEvidence.injectedWake(true);
                         adb.shell("input keyevent KEYCODE_WAKEUP", 10_000);
                     } catch (Exception e) {
                         Log.w(TAG, "Could not wake the box through its command line: " + e.getMessage());

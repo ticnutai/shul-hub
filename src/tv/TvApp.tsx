@@ -16,7 +16,7 @@ import { ScreenMenu } from "./ScreenMenu";
 import { remoteLooks } from "./remoteLooks";
 import { remoteKitsNow, remoteWearChanges, type RemoteKit } from "./remoteKits";
 import { loadSharedCatalog } from "./sharedCatalog";
-import type { SavedDesign } from "./designs";
+import { findDesign, type SavedDesign } from "./designs";
 import { TvBoard } from "./TvBoard";
 import { PAGE_FADE_MS, pageImages } from "./pageImages";
 import { applyRecordEdits } from "./records";
@@ -25,7 +25,10 @@ import { useDeviceLink, type TvCommand } from "./useDeviceLink";
 import { demoNow, readAlertDemo, type AlertDemo } from "./alertDemo";
 import { scheduleNightlyRefresh, setWatchdogReport, watchMainThread } from "./watchdog";
 import { canReloadBoard, reloadBoard } from "./remoteBoard";
-import { boardPictures, keepPicturesOnBox } from "./offlineStore";
+import { keepPicturesOnBox, picturesIn } from "./offlineStore";
+import { framePictureUrl } from "./framePictures";
+import { backdropUrl } from "./backdrops";
+import { readOccasions } from "./occasions";
 import { WebControls } from "./TvWebControls";
 import { findClipped, measureTextBoost } from "./screenHealth";
 
@@ -63,12 +66,34 @@ function writeOverride(v: string | null) {
   }
 }
 
+/**
+ * The address a value of the board is loaded from: a frame or a ready
+ * background named by its id ("frame:<id>", "backdrop:<id>") as the file it
+ * is drawn from; anything else as it is.
+ */
+const pictureAddress = (value: string): string | null => backdropUrl(framePictureUrl(value));
+
+/**
+ * The ready-made designs an occasion wears by id only - found in the code
+ * (BUILTIN_DESIGNS), not written in the board - whose pictures are therefore
+ * in nothing the board was given. A design copied into the board is there already.
+ */
+function wornDesigns(config: TvConfig): SavedDesign[] {
+  try {
+    const ids = new Set(readOccasions(config).map((o) => o.design).filter((id): id is string => Boolean(id) && !config.designs.some((d) => d.id === id)));
+    return [...ids].map((id) => findDesign(config, id)).filter((d): d is SavedDesign => Boolean(d));
+  } catch {
+    return [];
+  }
+}
+
 /** Slide name for the remote's toast; the Shabbat screen is not a configurable slide. */
-function slideLabel(slide: { kind: string; screen?: { name: string } } | undefined): string {
+function slideLabel(slide: { kind: string; screen?: { name: string }; gallery?: { name: string } } | undefined): string {
   if (!slide) return "";
   // A composed screen was named by the gabbai, so say his name for it rather
   // than a kind: pressing the arrow should name the screen you land on.
   if (slide.kind === "composed") return slide.screen?.name ?? "";
+  if (slide.kind === "gallery") return slide.gallery?.name || "מסך תמונות";
   if (slide.kind === "shabbat") return "שבת שלום";
   return (SLIDE_KIND_LABELS as Record<string, string>)[slide.kind] ?? "";
 }
@@ -167,7 +192,8 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
   // The board's pictures - every page's, kit's and occasion's - kept on the box for a day with no internet (offlineStore.ts).
   useEffect(() => {
     if (web) return;
-    const id = window.setTimeout(() => keepPicturesOnBox(boardPictures(baseConfig, data.settings, data.announcements)), 20_000);
+    // A frame or a background named by its id, and a ready design an occasion wears by its id, are kept as the files they are drawn from.
+    const id = window.setTimeout(() => keepPicturesOnBox(picturesIn([baseConfig, wornDesigns(baseConfig), data.settings, data.announcements], pictureAddress)), 20_000);
     return () => window.clearTimeout(id);
   }, [web, baseConfig, data.settings, data.announcements]);
 

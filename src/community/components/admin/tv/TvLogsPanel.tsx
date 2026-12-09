@@ -218,7 +218,8 @@ export function TvLogsPanel() {
                             : "לא ידוע"}
                         {o.attempts ? <span className="text-xs text-muted-foreground"> · {o.attempts} ניסיונות התחברות</span> : null}
                       </td>
-                      <td className="px-4 py-2">{outageWhy(o, all, now).text}</td>
+                      {/* From the lines loaded for every screen, not `all`: the verdict must not change with the log's filters below. */}
+                      <td className="px-4 py-2">{outageWhy(o, events.data ?? [], now).text}</td>
                     </tr>
                   ))}
               </tbody>

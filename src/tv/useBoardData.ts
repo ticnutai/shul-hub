@@ -19,13 +19,14 @@ import { useMemo } from "react";
 import { dayTypeFor, jerusalemDateKey, jerusalemWeekday, minyanNow, overridesFor, resolveCategoryDay, resolveDay, zmanimFor, type ResolvedMinyan } from "@community/lib/minyan-time";
 import { planWeek } from "@community/lib/week-schedule";
 import { formatTime, type Zmanim } from "@community/lib/zmanim";
-import { todaysCategories } from "@community/lib/specialDays";
+import { holyWindow, todaysCategories } from "@community/lib/specialDays";
 import { useRealtimeSync, type RealtimeSyncState } from "@community/lib/realtime";
 import { isCustomBlock, type BlockArea, type BlockId, type CustomBox, type PrayerDays, type Screen, type ScreenRow, type TvConfig } from "./config";
 import { arrange } from "./grid";
 import { dayScreen, readScreens } from "./screens";
 import { useOfflineSnapshot } from "./useOfflineSnapshot";
 import { checkClock } from "./clock";
+import { shabbatNow } from "./shabbat";
 import { CARD_BLOCK, occasionPagesNow, pageDisplay, SHABBAT_ID, type OccasionPage } from "./occasions";
 import type { DaySchedule } from "./OccasionCard";
 import { shiurOn } from "@community/lib/shiurDays";
@@ -364,7 +365,9 @@ export function buildSlides(data: BoardData, config: TvConfig, now: Date, zmanim
   const withDays = withOccasions(board, built, config, data, now);
   // The screens of pictures take their turns after the rest - an occasion holding the board
   // included, unless it is Shabbat or a festival and the screen is for weekdays (galleries.ts).
-  const holy = holyOccasionOn(withDays);
+  // Shabbat by the calendar too: with its card off, or not on this board, it is Shabbat all the same.
+  const weekdays = config.galleries.some((g) => g.enabled && g.pictures.length && g.days !== "all");
+  const holy = weekdays && (holyOccasionOn(withDays) || holyNow(config, data, now));
   const galleries = config.galleries
     .filter((g) => g.enabled && g.pictures.length && (g.days === "all" || !holy))
     .map((g): BoardSlide => ({ id: `gallery:${g.id}`, kind: "gallery", seconds: galleryHoldSeconds(g), layout: g.layout, gallery: g }));
@@ -477,6 +480,20 @@ function withOccasions(board: BoardSlide[], built: BoardSlide[], config: TvConfi
 
 const occasionPagesEnd = (config: TvConfig, data: BoardData) =>
   data.settings?.shabbat_end_minutes ?? config.shabbat.endMinutesAfterSunset;
+
+/**
+ * Whether it is Shabbat or a festival now by the calendar - from candle
+ * lighting to its end, the window of the Shabbat card itself - whether or not
+ * a card of it is on the board: a screen of pictures for weekdays ("גם בשבת
+ * ובחג" off) stays off then. On a clock that cannot be trusted it is taken as
+ * so: that screen is not risked on what may be a Shabbat.
+ */
+function holyNow(config: TvConfig, data: BoardData, now: Date): boolean {
+  if (!checkClock(now).trusted) return true;
+  const endMinutes = occasionPagesEnd(config, data);
+  const zmanimOn = (d: Date) => zmanimFor(d, data.settings);
+  return shabbatNow(now, data.settings, endMinutes) !== null || holyWindow(now, zmanimOn(now), zmanimOn, endMinutes) !== null;
+}
 
 /** Whether an occasion kept like Shabbat (from candle lighting) is on the board: nothing counts down then. */
 export function holyOccasionOn(slides: BoardSlide[]): boolean {

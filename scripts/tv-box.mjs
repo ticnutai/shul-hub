@@ -50,9 +50,23 @@ if (matches.length !== 1) {
 }
 const device = matches[0];
 
+/**
+ * The status to print. The server ends a command left waiting (expires_at), or taken and never answered (15
+ * minutes after started_at), only when some box asks for its next commands - so a box that is off keeps its
+ * last ones "pending" or "running" for good. Printed as the server would end them, without writing it back.
+ */
+const NO_ANSWER_MS = 15 * 60_000;
+function shownStatus(c, now = Date.now()) {
+  const expires = Date.parse(c.expires_at ?? "");
+  if (c.status === "pending" && Number.isFinite(expires) && expires < now) return "expired";
+  const started = Date.parse(c.started_at ?? "");
+  if (c.status === "running" && Number.isFinite(started) && now - started > NO_ANSWER_MS) return "failed: no answer came back from the box";
+  return c.status;
+}
+
 if (rest[0] === "log") {
-  const log = await rows(headers, `tv_box_commands?select=id,command,status,exit_code,output,created_at&device_id=eq.${device.id}&order=id.desc&limit=15`);
-  for (const c of log.reverse()) console.log(`#${c.id} ${c.created_at.slice(0, 19)} [${c.status}${c.exit_code === null ? "" : ` ${c.exit_code}`}] ${c.command}\n${(c.output ?? "").trimEnd().split("\n").map((l) => `    ${l}`).join("\n")}`);
+  const log = await rows(headers, `tv_box_commands?select=id,command,status,exit_code,output,created_at,expires_at,started_at&device_id=eq.${device.id}&order=id.desc&limit=15`);
+  for (const c of log.reverse()) console.log(`#${c.id} ${c.created_at.slice(0, 19)} [${shownStatus(c)}${c.exit_code === null ? "" : ` ${c.exit_code}`}] ${c.command}\n${(c.output ?? "").trimEnd().split("\n").map((l) => `    ${l}`).join("\n")}`);
   process.exit(0);
 }
 
@@ -75,10 +89,13 @@ const [sent] = await res.json();
 process.stderr.write(`#${sent.id} to "${device.name}" - waiting for the box`);
 
 const deadline = Date.now() + 150_000;
+// 'running' means the box took it (tv_box_next): it is up, online and listening - only not done yet.
+let last = null;
 while (Date.now() < deadline) {
   await new Promise((r) => setTimeout(r, 3000));
   process.stderr.write(".");
   const [now] = await rows(headers, `tv_box_commands?select=status,exit_code,output&id=eq.${sent.id}`);
+  if (now) last = now.status;
   if (!now || now.status === "pending" || now.status === "running") continue;
   process.stderr.write("\n");
   if (now.output) process.stdout.write(now.output.endsWith("\n") ? now.output : `${now.output}\n`);
@@ -86,5 +103,9 @@ while (Date.now() < deadline) {
   process.exit(now.status === "done" ? 0 : 1);
 }
 process.stderr.write("\n");
-console.error("the box did not answer in two and a half minutes: it is off, has no internet, or commands from the server were never turned on at it");
+if (last === "running") {
+  console.error(`the box took the command and has not finished it in two and a half minutes (it runs one at a time, up to 2 minutes each) - see the answer later: node scripts/tv-box.mjs ${device.id} log`);
+} else {
+  console.error("the box did not answer in two and a half minutes: it is off, has no internet, or commands from the server were never turned on at it");
+}
 process.exit(1);

@@ -1,6 +1,7 @@
 package com.ticnutai.bsr3synagogue.tv;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.util.Base64;
 
 import java.io.ByteArrayOutputStream;
@@ -56,10 +57,38 @@ final class LoopbackAdb implements Closeable {
         0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14,
     };
     static final int MAX_OUTPUT = 60_000;
+    /** Of a longer output: its end, kept (the exit mark BoxShell reads is the last thing a command prints). */
+    private static final int TAIL = 512;
+    private static final int HEAD = MAX_OUTPUT - TAIL - 100;
+    private static final String CUT = "\n[... הפלט ארוך מדי, וחלק ממנו הושמט ...]\n";
+    /** How long the box's "allow the board's key?" question is taken to be on its screen after the key is offered. */
+    static final long ALLOW_QUESTION_MS = 3 * 60_000L;
+
+    /** When the key was last offered to the box (time since boot), and not yet seen allowed; 0 - none pending. */
+    private static volatile long keyOfferedEl = 0;
 
     /** The box has not been told to trust this app's key yet: somebody has to press "allow" on its screen. */
     static final class NotAllowed extends Exception {
         NotAllowed() { super("the box has not allowed the board's key yet"); }
+    }
+
+    /** The command ran and did not finish in time; what it printed until then comes with it. */
+    static final class TimedOut extends Exception {
+        final String partial;
+        TimedOut(String partial) {
+            super("the command did not finish in time");
+            this.partial = partial;
+        }
+    }
+
+    /**
+     * The box's own "allow debugging?" question may be on its screen: the key was offered a short while ago
+     * and has not been seen allowed since. The guard leaves the screen to it meanwhile (BoardGuard.look) -
+     * the board brought over it would hide the one question that opens the box's command line.
+     */
+    static boolean askingToAllow() {
+        long at = keyOfferedEl;
+        return at != 0 && SystemClock.elapsedRealtime() - at < ALLOW_QUESTION_MS;
     }
 
     private final Socket socket = new Socket();
@@ -186,7 +215,10 @@ final class LoopbackAdb implements Closeable {
             boolean signed = false;
             while (true) {
                 Message m = adb.receive();
-                if (m.command == A_CNXN) return adb;
+                if (m.command == A_CNXN) {
+                    keyOfferedEl = 0;
+                    return adb;
+                }
                 if (m.command != A_AUTH || m.arg0 != AUTH_TOKEN) throw new Exception("the box answered with something else");
                 if (!signed) {
                     signed = true;
@@ -195,15 +227,20 @@ final class LoopbackAdb implements Closeable {
                 }
                 // The signature was not enough: the box does not know this key. Offered, for a person to allow.
                 if (waitForAllowMs <= 0) throw new NotAllowed();
+                keyOfferedEl = SystemClock.elapsedRealtime();
                 adb.send(A_AUTH, AUTH_PUBLIC_KEY, 0, adbPublicKey((RSAPublicKey) pair.getPublic(), "shul-board@box"));
                 adb.socket.setSoTimeout(waitForAllowMs);
                 Message answer;
                 try {
                     answer = adb.receive();
                 } catch (java.net.SocketTimeoutException e) {
+                    // Not answered yet: the question stays on the box's screen, and "always" still saves the key.
                     throw new NotAllowed();
                 }
-                if (answer.command == A_CNXN) return adb;
+                if (answer.command == A_CNXN) {
+                    keyOfferedEl = 0;
+                    return adb;
+                }
                 throw new NotAllowed();
             }
         } catch (Exception e) {
@@ -212,23 +249,43 @@ final class LoopbackAdb implements Closeable {
         }
     }
 
-    /** Runs one command line and gives back what it printed (both streams, as a terminal shows them). */
+    /**
+     * Runs one command line and gives back what it printed (both streams, as a terminal shows them). A longer
+     * output keeps its beginning and its end (at most MAX_OUTPUT bytes in all), with a line where it was cut.
+     */
     String shell(String command, int timeoutMs) throws Exception {
         int local = nextLocal++;
         socket.setSoTimeout(timeoutMs);
         send(A_OPEN, local, 0, ("shell:" + command + "\0").getBytes(StandardCharsets.UTF_8));
         ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ByteArrayOutputStream rest = new ByteArrayOutputStream();
+        long total = 0;
         int remote = 0;
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (true) {
-            if (System.currentTimeMillis() > deadline) throw new Exception("the command did not finish in time");
-            Message m = receive();
+            if (System.currentTimeMillis() > deadline) throw new TimedOut(text(output, rest, total));
+            Message m;
+            try {
+                m = receive();
+            } catch (java.net.SocketTimeoutException e) {
+                throw new TimedOut(text(output, rest, total));
+            }
             if (m.arg1 != local && m.command != A_CLSE) continue;
             if (m.command == A_OKAY) {
                 remote = m.arg0;
             } else if (m.command == A_WRTE) {
                 remote = m.arg0;
-                if (output.size() < MAX_OUTPUT) output.write(m.data, 0, Math.min(m.data.length, MAX_OUTPUT - output.size()));
+                total += m.data.length;
+                int n = Math.min(m.data.length, Math.max(0, HEAD - output.size()));
+                if (n > 0) output.write(m.data, 0, n);
+                if (m.data.length > n) {
+                    rest.write(m.data, n, m.data.length - n);
+                    if (rest.size() > 8 * TAIL) {
+                        byte[] b = rest.toByteArray();
+                        rest.reset();
+                        rest.write(b, b.length - TAIL, TAIL);
+                    }
+                }
                 send(A_OKAY, local, remote, new byte[0]);
             } else if (m.command == A_CLSE) {
                 if (m.arg1 != local && m.arg1 != 0) continue;
@@ -237,9 +294,41 @@ final class LoopbackAdb implements Closeable {
                 } catch (Exception ignored) {
                     // The box closed first; the answer is whole all the same.
                 }
-                return new String(output.toByteArray(), StandardCharsets.UTF_8);
+                return text(output, rest, total);
             }
         }
+    }
+
+    /**
+     * The beginning, and - only when bytes were really left out (more than HEAD + TAIL in all) - the cut line and
+     * the last TAIL bytes. Both cuts move to a character's edge, so a Hebrew letter is never split in two.
+     */
+    private static String text(ByteArrayOutputStream head, ByteArrayOutputStream rest, long total) {
+        byte[] h = head.toByteArray();
+        byte[] b = rest.toByteArray();
+        if (total <= HEAD + TAIL) {
+            // Nothing was dropped: all of it, read as one piece.
+            byte[] all = new byte[h.length + b.length];
+            System.arraycopy(h, 0, all, 0, h.length);
+            System.arraycopy(b, 0, all, h.length, b.length);
+            return new String(all, StandardCharsets.UTF_8);
+        }
+        int end = wholeEnd(h);
+        int from = Math.max(0, b.length - TAIL);
+        while (from < b.length && (b[from] & 0xC0) == 0x80) from++;
+        return new String(h, 0, end, StandardCharsets.UTF_8) + CUT
+            + new String(b, from, b.length - from, StandardCharsets.UTF_8);
+    }
+
+    /** Where the bytes end without a character cut short: a last character missing its later bytes is left out. */
+    private static int wholeEnd(byte[] h) {
+        int start = h.length;
+        // Back over at most 3 continuation bytes to the first byte of the last character.
+        while (start > 0 && h.length - start < 3 && (h[start - 1] & 0xC0) == 0x80) start--;
+        if (start == 0) return h.length;
+        int lead = h[start - 1] & 0xFF;
+        int need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+        return h.length - (start - 1) < need ? start - 1 : h.length;
     }
 
     @Override

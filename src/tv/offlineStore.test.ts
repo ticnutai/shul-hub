@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { boardPictures, keepPicturesOnBox, readFromBox } from "./offlineStore";
+import { boardPictures, keepPicturesOnBox, picturesIn, readFromBox } from "./offlineStore";
+import { framePictureUrl } from "./framePictures";
+import { backdropUrl } from "./backdrops";
 import { useOfflineSnapshot } from "./useOfflineSnapshot";
 import { scheduleNightlyRefresh, setWatchdogReport } from "./watchdog";
 
@@ -43,6 +45,25 @@ describe("the board with no internet: what is kept on the box itself", () => {
       cloud,
       cloud.replace("a.jpg", "logo.png"),
     ].sort());
+  });
+
+  it("a frame or a background named by its id is kept as the file it is drawn from; one built into the app is not", () => {
+    // As the board turns them (TvApp): the name into the address it is loaded from.
+    const pictures = picturesIn(
+      [{
+        frameStyle: { image: "frame:kit-gold-acanthus" },
+        elements: [{ image: "frame:gold-ornate" }, { image: "frame:no-such-frame" }],
+        backgroundImage: "backdrop:sapphire-stone",
+        designs: [{ values: { backgroundImage: "backdrop:sky" } }],
+      }],
+      (v) => backdropUrl(framePictureUrl(v)),
+    );
+    expect(pictures).toEqual([
+      "/new-shul-assets/frame-kit-gold-acanthus.webp",
+      "/new-shul-assets/sapphire-modular-background.webp",
+    ]);
+    // By its name alone, as before, nothing.
+    expect(boardPictures({ image: "frame:kit-gold-acanthus" })).toEqual([]);
   });
 
   it("the list is handed to the box once, and again only when it changes; without the app, nothing happens", () => {
@@ -93,7 +114,14 @@ describe("the nightly refresh with no internet", () => {
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(reload).not.toHaveBeenCalled();
     expect(report).toHaveBeenCalledTimes(1);
-    expect(report).toHaveBeenCalledWith("info", "watchdog", expect.stringContaining("אין אינטרנט"), expect.anything());
+    // Only the website was asked, and nothing says the box is offline: said as that, not "no internet".
+    expect(report).toHaveBeenCalledWith("info", "watchdog", expect.stringContaining("אתר הלוח לא ענה"), expect.anything());
+    // A box that knows it has no internet says so.
+    (window as { ShulTvNative?: unknown }).ShulTvNative = { online: () => false };
+    up += 11 * 60_000;
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenLastCalledWith("info", "watchdog", expect.stringContaining("אין אינטרנט"), expect.anything());
     // The internet is back: asked again after the wait, and this time it reloads.
     reachable = true;
     up += 11 * 60_000;

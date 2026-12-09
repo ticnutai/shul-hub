@@ -64,7 +64,7 @@ export function editorPlaces(partsBoard: boolean): Group[] {
       tab: "pictures",
       label: "תמונות",
       places: [
-        { id: "pictures-screens", label: "מסכי תמונות", words: "תמונות גלריה העלאה הוספה מחיקה קולאז מצגת" },
+        { id: "pictures-screens", label: "מסכי תמונות", words: "תמונות גלריה העלאה הוספה מחיקה קולאז מצגת כיתוב זמן לתמונה" },
         { id: "pictures-look", label: "סידור, מסגרות והתאמה", words: "מסגרת קולאז התאמה רקע" },
       ],
     },

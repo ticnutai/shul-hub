@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { TvConfig } from "@/tv/config";
 import { readOccasions, MAX_OCCASION_PICTURES } from "@/tv/occasions";
+import { isVideo } from "@/tv/media";
 import {
   FIT_NAMES, FOCUS_NAMES, FRAME_NAMES, GALLERY_GROUNDS, GALLERY_LAYOUTS, GROUND_NAMES, LAYOUT_COUNT, LAYOUT_NAMES,
   MAX_GALLERIES, MAX_GALLERY_PICTURES, PICTURE_FITS, PICTURE_FOCI, PICTURE_FRAMES, newGallery,
@@ -26,10 +27,23 @@ import { Section, Segments, Stepper, SwitchRow, SELECT_CLASS } from "./editorPar
 import { FileButton, useUpload } from "./Upload";
 
 type Edit = (key: string, update: (c: TvConfig) => TvConfig) => void;
+/** A change to a screen's pictures, made on the pictures as they are when it lands (an upload ends seconds later). */
+type PicturesUpdate = (cur: GalleryPicture[]) => GalleryPicture[];
 /** The screen open: a screen of pictures, an occasion's pictures, or the old slideshow. */
 type Open = { kind: "gallery"; id: string } | { kind: "occasion"; id: string } | { kind: "slideshow" } | null;
 
 const isUploaded = (u: string) => u.startsWith("https://");
+
+/** A count said in Hebrew: "תמונה אחת", "3 תמונות" - never "1 תמונות". */
+const picturesText = (n: number) => (n === 0 ? "אין תמונות" : n === 1 ? "תמונה אחת" : `${n} תמונות`);
+const filmsText = (n: number) => (n === 1 ? "סרטון אחד" : `${n} סרטונים`);
+/** An occasion's uploads: its pictures, and its short films told apart from them. */
+function occasionNote(pictures: string[]): string {
+  const uploaded = pictures.filter(isUploaded);
+  const films = uploaded.filter(isVideo).length;
+  const stills = uploaded.length - films;
+  return [stills || !films ? picturesText(stills) : "", films ? filmsText(films) : ""].filter(Boolean).join(" · ");
+}
 
 export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; editBoard: Edit; onPreview: (screen: string) => void }) {
   const [open, setOpen] = useState<Open>(board.galleries[0] ? { kind: "gallery", id: board.galleries[0].id } : null);
@@ -44,7 +58,8 @@ export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; 
     setOpen({ kind: "gallery", id: g.id });
   };
   const removeGallery = async (g: Gallery) => {
-    const ok = await confirmAction({ title: `למחוק את "${g.name}"?`, description: `המסך וכל ${g.pictures.length} התמונות שבו יימחקו מהלוח. אפשר להחזיר עם "צעד אחורה" (Ctrl+Z) עד השמירה.`, confirmLabel: "מחיקת המסך" });
+    const what = !g.pictures.length ? "המסך יימחק מהלוח." : g.pictures.length === 1 ? "המסך והתמונה שבו יימחקו מהלוח." : `המסך וכל ${g.pictures.length} התמונות שבו יימחקו מהלוח.`;
+    const ok = await confirmAction({ title: `למחוק את "${g.name}"?`, description: `${what} אפשר להחזיר עם "צעד אחורה" (Ctrl+Z) עד השמירה.`, confirmLabel: "מחיקת המסך" });
     if (!ok) return;
     editBoard(`gallery-del:${g.id}`, (c) => ({ ...c, galleries: c.galleries.filter((x) => x.id !== g.id) }));
     setOpen(null);
@@ -52,6 +67,19 @@ export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; 
 
   const gallery = open?.kind === "gallery" ? board.galleries.find((g) => g.id === open.id) : undefined;
   const occasion = open?.kind === "occasion" ? readOccasions(board).find((o) => o.id === open.id) : undefined;
+  // An occasion's built-in designs come first on its screen and take their room
+  // in it: the uploads get what is left, or a new one was cut off when saved.
+  const builtins = occasion ? occasion.pictures.filter((u) => !isUploaded(u)).length : 0;
+  const left = Math.max(0, MAX_OCCASION_PICTURES - builtins);
+  const builtinsHint =
+    `התמונות שמוצגות במסך של המועד. במסך יש מקום ל-${MAX_OCCASION_PICTURES} תמונות, ` +
+    (builtins === 1 ? "והעיצוב המובנה של המועד תופס מקום אחד מהן" : `והעיצובים המובנים של המועד תופסים ${builtins} מהן`) +
+    (left === 0 ? ", כך שכאן לא נשאר מקום." : `, כך שכאן נשאר מקום ל${left === 1 ? "תמונה אחת" : `-${left} תמונות`}.`);
+  const previewGallery = (g: Gallery) => {
+    // A screen turned off is not in the board's turn, nor in the preview's.
+    if (!g.enabled) return toast.info('המסך כבוי, ולכן הוא לא מוצג בלוח וגם לא בתצוגה המקדימה. כדי לראות אותו - מדליקים את "המסך מוצג בלוח".');
+    onPreview(`gallery:${g.id}`);
+  };
 
   return (
     <>
@@ -71,7 +99,7 @@ export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; 
             <ScreenCard
               key={g.id}
               name={g.name}
-              note={`${g.pictures.length} תמונות · ${LAYOUT_NAMES[g.layout]}${g.enabled ? "" : " · כבוי"}`}
+              note={`${picturesText(g.pictures.length)} · ${LAYOUT_NAMES[g.layout]}${g.enabled ? "" : " · כבוי"}`}
               cover={g.pictures[0]?.url}
               active={open?.kind === "gallery" && open.id === g.id}
               onOpen={() => setOpen({ kind: "gallery", id: g.id })}
@@ -81,8 +109,8 @@ export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; 
             <ScreenCard
               key={o.id}
               name={o.name}
-              note={`תמונות של מועד · ${o.pictures.filter(isUploaded).length} תמונות`}
-              cover={o.pictures.find(isUploaded)}
+              note={`תמונות של מועד · ${occasionNote(o.pictures)}`}
+              cover={o.pictures.find((u) => isUploaded(u) && !isVideo(u))}
               active={open?.kind === "occasion" && open.id === o.id}
               onOpen={() => setOpen({ kind: "occasion", id: o.id })}
             />
@@ -90,7 +118,7 @@ export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; 
           {board.slideshow.images.length > 0 && (
             <ScreenCard
               name="מצגת התמונות"
-              note={`${board.slideshow.images.length} תמונות`}
+              note={picturesText(board.slideshow.images.length)}
               cover={board.slideshow.images[0]?.url}
               active={open?.kind === "slideshow"}
               onOpen={() => setOpen({ kind: "slideshow" })}
@@ -109,7 +137,7 @@ export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; 
           hint="מוסיפים תמונות (כמה יחד, או גוררים אותן לכאן), מסמנים כמה ומוחקים, מחליפים תמונה, ומזיזים ימינה ושמאלה כדי לשנות את הסדר."
           aside={
             <span className="ms-auto flex gap-1">
-              <Button type="button" size="sm" variant="outline" onClick={() => onPreview(`gallery:${gallery.id}`)} disabled={!gallery.pictures.length}>
+              <Button type="button" size="sm" variant="outline" onClick={() => previewGallery(gallery)} disabled={!gallery.pictures.length}>
                 <Eye className="size-4" aria-hidden />
                 הצגה בתצוגה המקדימה
               </Button>
@@ -127,11 +155,13 @@ export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; 
             </label>
             <SwitchRow label="המסך מוצג בלוח" ariaLabel="מסך התמונות מוצג בלוח" checked={gallery.enabled} onChange={(on) => editGallery(gallery.id, "on", (g) => ({ ...g, enabled: on }))} />
           </div>
+          {/* Its own grid for each screen: the pictures chosen in one are not chosen in the next. */}
           <PictureGrid
+            key={gallery.id}
             pictures={gallery.pictures}
             max={MAX_GALLERY_PICTURES}
             details
-            onChange={(key, pictures) => editGallery(gallery.id, key, (g) => ({ ...g, pictures }))}
+            onChange={(key, update) => editGallery(gallery.id, key, (g) => ({ ...g, pictures: update(g.pictures) }))}
           />
         </Section>
       )}
@@ -143,16 +173,24 @@ export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; 
       )}
 
       {occasion && (
-        <Section id="pictures-editor" title={`עריכה: ${occasion.name}`} hint={`התמונות שמוצגות במסך של המועד. עד ${MAX_OCCASION_PICTURES} תמונות.`}>
+        <Section
+          id="pictures-editor"
+          title={`עריכה: ${occasion.name}`}
+          hint={
+            builtins ? builtinsHint : `התמונות שמוצגות במסך של המועד. עד ${MAX_OCCASION_PICTURES} תמונות.`
+          }
+        >
           <PictureGrid
+            key={occasion.id}
             pictures={occasion.pictures.filter(isUploaded).map((url) => ({ url }))}
-            max={MAX_OCCASION_PICTURES}
-            onChange={(key, pictures) =>
+            max={left}
+            full={builtins ? 'אין מקום לתמונות נוספות במסך של המועד. כדי לפנות מקום - מוחקים תמונה כאן, או מורידים עיצוב מובנה בלשונית "מועדים".' : undefined}
+            onChange={(key, update) =>
               editBoard(`occasion-pictures:${occasion.id}:${key}`, (c) => ({
                 ...c,
                 occasions: readOccasions(c).map((o) => {
                   if (o.id !== occasion.id) return o;
-                  const urls = pictures.map((p) => p.url);
+                  const urls = update(o.pictures.filter(isUploaded).map((url) => ({ url }))).map((p) => p.url);
                   const removed = new Set(o.pictures.filter((u) => isUploaded(u) && !urls.includes(u)));
                   return {
                     ...o,
@@ -167,12 +205,25 @@ export function PicturesTab({ board, editBoard, onPreview }: { board: TvConfig; 
       )}
 
       {open?.kind === "slideshow" && (
-        <Section id="pictures-editor" title="עריכה: מצגת התמונות" hint="המצגת הישנה של הלוח. עד 40 תמונות.">
+        <Section id="pictures-editor" title="עריכה: מצגת התמונות" hint="המצגת הישנה של הלוח. עד 40 תמונות, לכל אחת כיתוב משלה (לא חובה).">
+          <div className="flex items-center gap-2 text-sm">
+            זמן לכל תמונה:
+            <Stepper
+              label="זמן לתמונה במצגת"
+              value={board.slideshow.secondsPerImage}
+              min={3}
+              max={60}
+              step={1}
+              format={(v) => `${v} שניות`}
+              onChange={(v) => editBoard("slideshow-seconds", (c) => ({ ...c, slideshow: { ...c.slideshow, secondsPerImage: v } }))}
+            />
+          </div>
           <PictureGrid
             pictures={board.slideshow.images}
             max={40}
-            onChange={(key, pictures) =>
-              editBoard(`slideshow-pictures:${key}`, (c) => ({ ...c, slideshow: { ...c.slideshow, images: pictures.map((p) => ({ url: p.url, caption: p.caption })) } }))
+            captions
+            onChange={(key, update) =>
+              editBoard(`slideshow-pictures:${key}`, (c) => ({ ...c, slideshow: { ...c.slideshow, images: update(c.slideshow.images).map((p) => ({ url: p.url, caption: p.caption })) } }))
             }
           />
         </Section>
@@ -208,9 +259,15 @@ function ScreenCard({ name, note, cover, active, onOpen }: { name: string; note:
 /**
  * The pictures of one screen: added (several at once, or dropped here),
  * replaced, moved, chosen and deleted - those chosen, or all of them.
- * `details`: each picture's caption, fit and what stays in sight.
+ * `details`: each picture's caption, fit and what stays in sight; `captions`:
+ * the caption alone (the old slideshow keeps nothing else). `full`: what to
+ * say when there is no room left, in place of the screen's limit.
+ *
+ * A change goes out as a function of the pictures as they are when it lands:
+ * an upload ends seconds after it began, and what was deleted, moved or
+ * captioned meanwhile is not undone by it.
  */
-export function PictureGrid({ pictures, max, details = false, onChange }: { pictures: GalleryPicture[]; max: number; details?: boolean; onChange: (key: string, pictures: GalleryPicture[]) => void }) {
+export function PictureGrid({ pictures, max, details = false, captions = false, full, onChange }: { pictures: GalleryPicture[]; max: number; details?: boolean; captions?: boolean; full?: string; onChange: (key: string, update: PicturesUpdate) => void }) {
   const { uploading, upload } = useUpload();
   const [chosen, setChosen] = useState<Set<number>>(new Set());
   const [over, setOver] = useState(false);
@@ -218,36 +275,52 @@ export function PictureGrid({ pictures, max, details = false, onChange }: { pict
   const replacing = useRef<number | null>(null);
   const room = max - pictures.length;
 
+  const limit = `במסך הזה אפשר עד ${max === 1 ? "תמונה אחת" : `${max} תמונות`}`;
+  // One upload at a time (useUpload): another batch then was dropped without a word.
+  const stillUploading = () => {
+    toast.info("ממתינים לסיום ההעלאה הקודמת - אפשר להוסיף שוב בעוד רגע");
+  };
+
   const add = (files: File[]) => {
     const images = files.filter((f) => f.type.startsWith("image/"));
     if (!images.length) return;
-    if (room <= 0) return toast.error(`במסך הזה אפשר עד ${max} תמונות`);
+    if (uploading) return stillUploading();
+    if (room <= 0) return toast.error(full ?? limit);
     const take = images.slice(0, room);
-    if (take.length < images.length) toast.warning(`נוספו ${take.length} בלבד - במסך הזה אפשר עד ${max} תמונות`);
+    if (take.length < images.length) toast.warning(`${take.length === 1 ? "נוספה רק תמונה אחת" : `נוספו רק ${take.length} תמונות`} - ${limit}`);
     void upload(take, (urls) => {
-      onChange("add", [...pictures, ...urls.map((url) => ({ url }))]);
+      onChange("add", (cur) => [...cur, ...urls.map((url) => ({ url }))].slice(0, Math.max(cur.length, max)));
       toast.success(urls.length > 1 ? `${urls.length} תמונות נוספו` : "התמונה נוספה");
     });
   };
   const replace = (files: FileList | null) => {
     const i = replacing.current;
     replacing.current = null;
-    if (i === null || !files?.length) return;
+    if (i === null || !files?.length || !pictures[i]) return;
+    if (uploading) return stillUploading();
+    // The picture itself, not its place: it may have moved by the time the new one is up.
+    const old = pictures[i].url;
     void upload([files[0]], ([url]) => {
-      onChange(`replace:${i}`, pictures.map((p, j) => (j === i ? { ...p, url } : p)));
+      onChange(`replace:${i}`, (cur) => {
+        const at = cur[i]?.url === old ? i : cur.findIndex((p) => p.url === old);
+        return at < 0 ? cur : cur.map((p, j) => (j === at ? { ...p, url } : p));
+      });
       toast.success("התמונה הוחלפה");
     });
   };
   const removeAt = (indexes: Set<number>) => {
-    onChange(`remove:${[...indexes].join(",")}`, pictures.filter((_, i) => !indexes.has(i)));
+    const next = pictures.filter((_, i) => !indexes.has(i));
+    onChange(`remove:${[...indexes].join(",")}`, () => next);
     setChosen(new Set());
   };
   const removeChosen = async () => {
-    const ok = await confirmAction({ title: `למחוק ${chosen.size} תמונות?`, description: 'אפשר להחזיר עם "צעד אחורה" (Ctrl+Z) עד השמירה.', confirmLabel: "מחיקה" });
+    const title = chosen.size === 1 ? "למחוק את התמונה המסומנת?" : `למחוק ${chosen.size} תמונות?`;
+    const ok = await confirmAction({ title, description: 'אפשר להחזיר עם "צעד אחורה" (Ctrl+Z) עד השמירה.', confirmLabel: "מחיקה" });
     if (ok) removeAt(chosen);
   };
   const clearAll = async () => {
-    const ok = await confirmAction({ title: `למחוק את כל ${pictures.length} התמונות במסך?`, description: 'המסך נשאר, ריק. אפשר להחזיר עם "צעד אחורה" (Ctrl+Z) עד השמירה.', confirmLabel: "מחק הכל" });
+    const title = pictures.length === 1 ? "למחוק את התמונה היחידה במסך?" : `למחוק את כל ${pictures.length} התמונות במסך?`;
+    const ok = await confirmAction({ title, description: 'המסך נשאר, ריק. אפשר להחזיר עם "צעד אחורה" (Ctrl+Z) עד השמירה.', confirmLabel: "מחק הכל" });
     if (ok) removeAt(new Set(pictures.map((_, i) => i)));
   };
   const move = (i: number, by: number) => {
@@ -255,18 +328,20 @@ export function PictureGrid({ pictures, max, details = false, onChange }: { pict
     if (j < 0 || j >= pictures.length) return;
     const next = [...pictures];
     [next[i], next[j]] = [next[j], next[i]];
-    onChange(`move:${i}:${j}`, next);
+    onChange(`move:${i}:${j}`, () => next);
     setChosen(new Set());
   };
-  const setOne = (i: number, key: string, patch: Partial<GalleryPicture>) =>
-    onChange(`${key}:${i}`, pictures.map((p, j) => {
+  const setOne = (i: number, key: string, patch: Partial<GalleryPicture>) => {
+    const next = pictures.map((p, j) => {
       if (j !== i) return p;
       const n: GalleryPicture = { ...p, ...patch };
       if (!n.caption) delete n.caption;
       if (!n.fit) delete n.fit;
       if (!n.focus || n.focus === "center") delete n.focus;
       return n;
-    }));
+    });
+    onChange(`${key}:${i}`, () => next);
+  };
   const toggle = (i: number) => setChosen((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; });
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -277,7 +352,7 @@ export function PictureGrid({ pictures, max, details = false, onChange }: { pict
   return (
     <div
       className={`space-y-3 rounded-lg ${over ? "outline-dashed outline-2 outline-primary" : ""}`}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(!uploading); } }}
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
       data-testid="picture-grid"
@@ -312,7 +387,12 @@ export function PictureGrid({ pictures, max, details = false, onChange }: { pict
             <li key={`${p.url}#${i}`} className={`overflow-hidden rounded-lg border bg-card ${chosen.has(i) ? "border-primary ring-2 ring-primary" : ""}`} data-testid="picture-tile">
               <div className="relative">
                 <button type="button" className="block w-full" onClick={() => toggle(i)} aria-label={`בחירת תמונה ${i + 1}`} aria-pressed={chosen.has(i)}>
-                  <img src={p.url} alt="" className="aspect-video w-full object-cover" loading="lazy" />
+                  {/* An occasion's short film, among its pictures (OccasionsEditor uploads films too). */}
+                  {isVideo(p.url) ? (
+                    <video src={p.url} muted playsInline preload="metadata" className="aspect-video w-full object-cover" />
+                  ) : (
+                    <img src={p.url} alt="" className="aspect-video w-full object-cover" loading="lazy" />
+                  )}
                 </button>
                 <span className="pointer-events-none absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-md border-2 border-white bg-black/40 text-xs font-bold text-white">
                   {chosen.has(i) ? "✓" : i + 1}
@@ -332,18 +412,20 @@ export function PictureGrid({ pictures, max, details = false, onChange }: { pict
                   <Trash2 className="size-4" />
                 </Button>
               </div>
-              {details && (
+              {(details || captions) && (
                 <div className="space-y-1 border-t p-1.5">
                   <Input className="h-8 text-xs" placeholder="כיתוב (לא חובה)" maxLength={120} value={p.caption ?? ""} aria-label={`כיתוב לתמונה ${i + 1}`} onChange={(e) => setOne(i, "caption", { caption: e.target.value })} />
-                  <div className="grid gap-1">
-                    <select className={`${SELECT_CLASS} h-8 w-full text-xs`} aria-label={`התאמה למסגרת, תמונה ${i + 1}`} value={p.fit ?? ""} onChange={(e) => setOne(i, "fit", { fit: (e.target.value || undefined) as PictureFit | undefined })}>
-                      <option value="">התאמה: כמו בכל המסך</option>
-                      {PICTURE_FITS.map((f) => <option key={f} value={f}>התאמה: {f === "cover" ? "ממלאת את המסגרת" : "רואים את כולה"}</option>)}
-                    </select>
-                    <select className={`${SELECT_CLASS} h-8 w-full text-xs`} aria-label={`מה נשאר בתמונה, תמונה ${i + 1}`} value={p.focus ?? "center"} onChange={(e) => setOne(i, "focus", { focus: e.target.value as PictureFocus })}>
-                      {PICTURE_FOCI.map((f) => <option key={f} value={f}>החלק שנשאר: {FOCUS_NAMES[f]}</option>)}
-                    </select>
-                  </div>
+                  {details && (
+                    <div className="grid gap-1">
+                      <select className={`${SELECT_CLASS} h-8 w-full text-xs`} aria-label={`התאמה למסגרת, תמונה ${i + 1}`} value={p.fit ?? ""} onChange={(e) => setOne(i, "fit", { fit: (e.target.value || undefined) as PictureFit | undefined })}>
+                        <option value="">התאמה: כמו בכל המסך</option>
+                        {PICTURE_FITS.map((f) => <option key={f} value={f}>התאמה: {f === "cover" ? "ממלאת את המסגרת" : "רואים את כולה"}</option>)}
+                      </select>
+                      <select className={`${SELECT_CLASS} h-8 w-full text-xs`} aria-label={`מה נשאר בתמונה, תמונה ${i + 1}`} value={p.focus ?? "center"} onChange={(e) => setOne(i, "focus", { focus: e.target.value as PictureFocus })}>
+                        {PICTURE_FOCI.map((f) => <option key={f} value={f}>החלק שנשאר: {FOCUS_NAMES[f]}</option>)}
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
             </li>
