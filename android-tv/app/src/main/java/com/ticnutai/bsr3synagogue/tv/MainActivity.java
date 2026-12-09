@@ -128,17 +128,25 @@ public class MainActivity extends BridgeActivity {
         super.onBackPressed();
     }
 
-    /** In front, or not: what the guard looks at (BoardGuard). */
+    /**
+     * In front, or not: what the guard looks at (BoardGuard).
+     *
+     * Resumed, not merely started: the box's settings open as a panel over a
+     * third of the screen, see-through, and the board behind it is still
+     * "started" - on the wall at אפי קפיטל (9.12.2026) the guard, looking at
+     * that, left the panel over the board for as long as nobody closed it.
+     * Whatever takes the remote away from the board is in front of it.
+     */
     @Override
-    public void onStart() {
-        super.onStart();
+    public void onResume() {
+        super.onResume();
         BoardGuard.boardStarted();
     }
 
     @Override
-    public void onStop() {
+    public void onPause() {
         BoardGuard.boardStopped();
-        super.onStop();
+        super.onPause();
     }
 
     @Override

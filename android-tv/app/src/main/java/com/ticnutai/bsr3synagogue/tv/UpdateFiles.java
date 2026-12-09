@@ -118,6 +118,8 @@ final class UpdateFiles {
     static boolean install(Context c) throws Exception {
         File apk = apkFile(c);
         if (!apk.exists()) throw new Exception("nothing downloaded");
+        // Android's own screens, opened by the board for a person to press OK: the guard lets them be.
+        BoardGuard.pause(c, 10);
         if (!canInstall(c)) {
             Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + c.getPackageName()));

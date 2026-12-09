@@ -55,6 +55,8 @@ const LAUNCHERS = ["com.google.android.tvlauncher", "com.google.android.apps.tv.
  * (אפי קפיטל, 9.12.2026) - is switched off, and switched on again by `unkiosk`.
  */
 const KIOSK_KEEP = [
+  // Any box's own settings, whatever its maker called them (com.droidlogic.tv.settings on the MECOOL).
+  /settings/i,
   /^com\.android\.tv\.settings$/, /^com\.android\.settings$/, /^com\.google\.android\.tv\.settings/,
   /^com\.android\.vending$/, /^com\.google\.android\.gms$/, /packageinstaller$/, /permissioncontroller$/,
   /webview/, /^com\.android\.systemui$/, /inputmethod|\.ime$|keyboard/,
@@ -429,7 +431,7 @@ const commands = {
         if (m) launchable.add(m[1]);
       }
     }
-    const remembered = () => (shell(`settings get global ${KIOSK_OFF_KEY}`) || "").split(",").filter((x) => /^[\w.]+$/.test(x));
+    const remembered = () => (shell(`settings get global ${KIOSK_OFF_KEY}`) || "").split(",").filter((x) => x !== "null" && /^[\w.]+$/.test(x));
     const off = new Set(remembered());
     for (const pkg of launchable) {
       if (pkg === APP_ID || LAUNCHERS.includes(pkg) || KIOSK_KEEP.some((re) => re.test(pkg))) continue;
@@ -454,7 +456,7 @@ const commands = {
     }
     shell(`cmd role remove-role-holder android.app.role.HOME ${APP_ID}`);
     // The apps kiosk switched off (lock), and only those.
-    const off = (shell(`settings get global ${KIOSK_OFF_KEY}`) || "").split(",").filter((x) => /^[\w.]+$/.test(x));
+    const off = (shell(`settings get global ${KIOSK_OFF_KEY}`) || "").split(",").filter((x) => x !== "null" && /^[\w.]+$/.test(x));
     for (const pkg of off) shell(`pm enable --user 0 ${pkg} 2>&1 || true`);
     shell(`settings delete global ${KIOSK_OFF_KEY}`);
     console.log(`the TV's own home screen is back${off.length ? `, and ${off.length} apps with it` : ""}`);
