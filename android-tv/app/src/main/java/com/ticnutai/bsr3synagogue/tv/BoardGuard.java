@@ -89,6 +89,7 @@ public class BoardGuard extends Service {
         int m = Math.max(0, Math.min(MAX_PAUSE_MINUTES, minutes));
         prefs(context).edit().putLong(PAUSE_UNTIL, m == 0 ? 0 : System.currentTimeMillis() + m * 60_000L).apply();
         Log.i(TAG, m == 0 ? "Pause ended" : "Paused for " + m + " minutes");
+        BoxJournal.note(context, "info", "box-guard", m == 0 ? "ההשהיה של השומר הסתיימה" : "השומר הושהה ל-" + m + " דקות (תחזוקה)");
     }
 
     static boolean paused(Context context) {
@@ -131,6 +132,8 @@ public class BoardGuard extends Service {
             try {
                 // Commands for the box itself, from anywhere - whether the board is in front or not (BoxShell).
                 BoxShell.tick(BoardGuard.this);
+                // And what happens to the box, sent to the screen's log (BoxJournal).
+                BoxJournal.tick(BoardGuard.this);
                 look();
             } catch (Exception e) {
                 Log.w(TAG, "Guard tick failed: " + e.getMessage());
@@ -145,6 +148,14 @@ public class BoardGuard extends Service {
             awaySince = 0;
             return;
         }
+        // Asleep, nothing is in front of anything: the board is "not in front" only because the screen
+        // is off. Asking for it every ten seconds did nothing but fill the log (seen on a box put to
+        // sleep). Why the box sleeps is the journal's to say (BoxJournal), and to be settled there.
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (power != null && !power.isInteractive()) {
+            awaySince = 0;
+            return;
+        }
         if (homeCheckedAt == 0 || now - homeCheckedAt > HOME_CHECK_MS) {
             home = isHomeScreen(this);
             homeCheckedAt = now;
@@ -155,10 +166,12 @@ public class BoardGuard extends Service {
         }
         if (awaySince == 0) {
             awaySince = now;
+            BoxJournal.boardCovered(this);
             return;
         }
         if (now - awaySince < GRACE_MS) return;
         bringBoard(this, "something else was on the screen for " + ((now - awaySince) / 1000) + "s");
+        BoxJournal.note(this, "info", "box-guard", "השומר החזיר את הלוח למסך אחרי " + ((now - awaySince) / 1000) + " שניות");
         // Asked, not seen: if Android refused it, ask again after another while.
         awaySince = now;
     }
@@ -195,6 +208,7 @@ public class BoardGuard extends Service {
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, TICK_MS);
         Log.i(TAG, "Guard started");
+        BoxJournal.start(this);
     }
 
     @Override

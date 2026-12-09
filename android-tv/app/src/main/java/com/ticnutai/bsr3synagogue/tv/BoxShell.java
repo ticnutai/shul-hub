@@ -83,6 +83,13 @@ final class BoxShell {
         }
     }
 
+    /** {url, key, id, secret} as the page gave them, or null when it has not yet. */
+    static String[] identity(Context c) {
+        SharedPreferences p = prefs(c);
+        String url = p.getString("url", ""), key = p.getString("key", ""), id = p.getString("id", ""), secret = p.getString("secret", "");
+        return url.isEmpty() || key.isEmpty() || id.isEmpty() || secret.isEmpty() ? null : new String[] { url, key, id, secret };
+    }
+
     /** Called from the guard's tick: asks the server now and then, off the main thread, one question at a time. */
     static void tick(Context context) {
         Context c = context.getApplicationContext();
