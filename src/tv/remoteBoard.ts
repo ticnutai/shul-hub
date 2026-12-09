@@ -212,6 +212,18 @@ export function reloadBoard(): void {
 }
 
 /**
+ * Whether the nightly refresh (watchdog.ts) should reload now. On the
+ * website's copy with the website out of reach the page that is up is the
+ * best board there is - it holds the day's data and its pictures, and a
+ * reload would land on the APK's copy with less - so the answer is "not
+ * tonight". Anywhere else a reload is always fine.
+ */
+export async function canReloadBoard(): Promise<boolean> {
+  if (!isRemoteBoard() || !localUrl()) return true;
+  return (await fetchRemoteBoard()) !== null;
+}
+
+/**
  * On the website's copy: reload onto a newly published board. Checks now and
  * then; a check that cannot reach the site changes nothing.
  */

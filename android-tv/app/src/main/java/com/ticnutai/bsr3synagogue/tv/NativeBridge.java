@@ -80,6 +80,32 @@ final class NativeBridge {
         }
     }
 
+    /** What the page read from the server, kept on the box for a day with no internet (OfflineStore). */
+    @JavascriptInterface
+    public boolean putData(String key, String value) {
+        OfflineStore.put(activity, key, value);
+        return true;
+    }
+
+    /** What was kept under the key - by this copy of the board or the other - or "". */
+    @JavascriptInterface
+    public String getData(String key) {
+        return OfflineStore.get(activity, key);
+    }
+
+    /** The board's pictures (a JSON list of addresses): fetched into the box in the background. */
+    @JavascriptInterface
+    public boolean cachePictures(String json) {
+        OfflineStore.cachePictures(activity, json);
+        return true;
+    }
+
+    /** Whether the box has internet that answers. */
+    @JavascriptInterface
+    public boolean online() {
+        return OfflineStore.online(activity);
+    }
+
     /**
      * The box's own screens let be for so many minutes (BoardGuard): asked from the board's menu
      * before somebody goes to the Wi-Fi settings. 0 ends it.

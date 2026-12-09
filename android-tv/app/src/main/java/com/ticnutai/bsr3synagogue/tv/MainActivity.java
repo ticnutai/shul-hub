@@ -5,9 +5,12 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 /**
  * Host activity for the synagogue wall display.
@@ -65,6 +68,14 @@ public class MainActivity extends BridgeActivity {
             // The updater, reachable from the board on the website too (NativeBridge).
             WebView web = getBridge().getWebView();
             web.addJavascriptInterface(new NativeBridge(this, web), NativeBridge.NAME);
+            // The board's pictures from the box itself when there is no internet (OfflineStore).
+            getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    WebResourceResponse kept = OfflineStore.serve(MainActivity.this, request);
+                    return kept != null ? kept : super.shouldInterceptRequest(view, request);
+                }
+            });
         }
 
         View decor = getWindow().getDecorView();

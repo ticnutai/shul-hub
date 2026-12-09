@@ -231,24 +231,66 @@ export function isNightlyRefreshDue(now: Date, uptimeMs: number, cfg = NIGHTLY_R
   return minutes >= start && minutes < start + cfg.windowMinutes;
 }
 
+/**
+ * `canReload` is asked first, and may answer "not now" (false, or a promise
+ * of it): the website is out of reach, and the page that is up holds
+ * everything it read while there was internet - a new one would come up with
+ * less (remoteBoard.ts canReloadBoard). The board then stays as it is, and the
+ * refresh is asked again a while later - that night, or the next.
+ */
 export function scheduleNightlyRefresh({
   reload = () => window.location.reload(),
+  canReload,
   now = () => new Date(),
   uptime = () => performance.now(),
   everyMs = 60_000,
+  retryMs = 15 * 60_000,
 }: {
   reload?: () => void;
+  canReload?: () => boolean | Promise<boolean>;
   now?: () => Date;
   uptime?: () => number;
   everyMs?: number;
+  retryMs?: number;
 } = {}): () => void {
-  const timer = window.setInterval(() => {
-    if (!isNightlyRefreshDue(now(), uptime())) return;
+  let asking = false;
+  let notBefore = 0;
+  let stopped = false;
+  const go = () => {
     window.clearInterval(timer);
+    // Said before the page goes: afterwards there is nobody left to say it.
     reportWatchdog("info", "רענון לילי של הלוח", { uptimeHours: Math.round(uptime() / 3_600_000) });
     reload();
+  };
+  const hold = () => {
+    notBefore = uptime() + retryMs;
+    reportWatchdog("info", "אין אינטרנט: הלוח נשאר כמו שהוא, בלי רענון לילי", {});
+  };
+  const timer = window.setInterval(() => {
+    if (asking || uptime() < notBefore || !isNightlyRefreshDue(now(), uptime())) return;
+    let can: boolean | Promise<boolean> = true;
+    try {
+      can = canReload ? canReload() : true;
+    } catch {
+      can = true;
+    }
+    if (can === true) return go();
+    if (can === false) return hold();
+    asking = true;
+    can.then(
+      (ok) => ok,
+      () => true,
+    ).then((ok) => {
+      asking = false;
+      if (stopped) return;
+      if (ok) go();
+      else hold();
+    });
   }, everyMs);
-  return () => window.clearInterval(timer);
+  return () => {
+    stopped = true;
+    window.clearInterval(timer);
+  };
 }
 
 /* --------------------------------------------------------- a crash -- */

@@ -78,6 +78,11 @@ public class NightlyRestart extends BroadcastReceiver {
             // on Sunday evening. The alarm has already woken the process; the
             // cheapest thing it can do with that is open the board.
             Log.i(TAG, "The board was not running; opening it");
+        } else if (!OfflineStore.online(context)) {
+            // No internet: the page that is up holds everything it read while there was some, and a
+            // new one would come up as the APK's copy with less. It stays; tomorrow night asks again.
+            Log.i(TAG, "Nightly restart skipped: no internet, the board that is up stays");
+            return;
         } else if (SystemClock.elapsedRealtime() - created < MIN_UPTIME_MS) {
             Log.i(TAG, "Nightly restart skipped: the board started less than an hour ago");
             return;

@@ -24,7 +24,8 @@ import { buildSlides, useBoardData, useDayZmanim } from "./useBoardData";
 import { useDeviceLink, type TvCommand } from "./useDeviceLink";
 import { demoNow, readAlertDemo, type AlertDemo } from "./alertDemo";
 import { scheduleNightlyRefresh, setWatchdogReport, watchMainThread } from "./watchdog";
-import { reloadBoard } from "./remoteBoard";
+import { canReloadBoard, reloadBoard } from "./remoteBoard";
+import { boardPictures, keepPicturesOnBox } from "./offlineStore";
 import { WebControls } from "./TvWebControls";
 import { findClipped, measureTextBoost } from "./screenHealth";
 
@@ -149,7 +150,7 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
     const stop = watchMainThread({ reload: reloadBoard });
     // Only on the screen itself: an admin previewing in a browser at 03:30
     // should not have the page reload under them.
-    const stopNightly = web ? () => {} : scheduleNightlyRefresh({ reload: reloadBoard });
+    const stopNightly = web ? () => {} : scheduleNightlyRefresh({ reload: reloadBoard, canReload: canReloadBoard });
     return () => {
       setWatchdogReport(null);
       stop();
@@ -163,6 +164,13 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
   const baseConfig = configOverride ?? adminConfig;
   // When the admin changes the board's look (saved, or in the editor's
   // draft), it wins over whatever the remote chose.
+  // The board's pictures - every page's, kit's and occasion's - kept on the box for a day with no internet (offlineStore.ts).
+  useEffect(() => {
+    if (web) return;
+    const id = window.setTimeout(() => keepPicturesOnBox(boardPictures(baseConfig, data.settings, data.announcements)), 20_000);
+    return () => window.clearTimeout(id);
+  }, [web, baseConfig, data.settings, data.announcements]);
+
   const adminLook = `${baseConfig.theme}|${baseConfig.backgroundImage ?? ""}|${baseConfig.backgroundGradient ?? ""}|${JSON.stringify(baseConfig.frameStyle)}`;
   const lastAdminLook = useRef(adminLook);
   useEffect(() => {
