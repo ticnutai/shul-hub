@@ -55,6 +55,8 @@ import {
   tvDb,
   useClaimDevice,
   useTvConfig,
+  boxIdentity,
+  useTvBoxSeen,
   useTvDevices,
   type TvCommandName,
   type TvDevice,
@@ -235,6 +237,9 @@ function PairCard() {
 
 function DeviceCard({ device, now }: { device: TvDevice; now: number }) {
   const health = deviceHealth(device, now);
+  // Which box this is (app 1.56+, BoxId): its serial number, its own name, Android's id for it.
+  const boxSeen = useTvBoxSeen();
+  const boxId = boxIdentity(boxSeen.data?.[device.id]?.state ?? null);
   const s = device.state ?? {};
   const saved = useTvConfig();
   const baseConfig = saved.data?.config;
@@ -370,6 +375,19 @@ function DeviceCard({ device, now }: { device: TvDevice; now: number }) {
               אפליקציה ישנה · לעדכון ידני פעם אחת
             </Badge>
           )
+        )}
+        {boxId && (
+          <Badge
+            variant="outline"
+            title={[
+              boxId.serial ? `המספר הסידורי של הקופסה (מודפס על המדבקה שמתחתיה): ${boxId.serial}` : "המספר הסידורי עוד לא נקרא (נקרא רק בקופסה שבה הופעלו הפקודות מהשרת)",
+              boxId.name ? `השם של הקופסה עצמה: ${boxId.name}` : "",
+              boxId.androidId ? `מזהה הקופסה באפליקציה: ${boxId.androidId}` : "",
+            ].filter(Boolean).join("\n")}
+          >
+            {boxId.serial ? `מספר סידורי ${boxId.serial}` : `מזהה קופסה ${boxId.androidId.slice(0, 6)}`}
+            {boxId.name && boxId.name !== device.name ? ` · בקופסה: ${boxId.name}` : ""}
+          </Badge>
         )}
         {typeof s.textBoost === "number" && Math.abs(s.textBoost - 1) >= 0.05 && (
           <Badge variant="outline" title="הטלוויזיה מגדילה או מקטינה את הטקסט בעצמה (הגדרת גודל הגופן של אנדרואיד)">

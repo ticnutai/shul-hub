@@ -390,9 +390,16 @@ final class BoxState {
                     s.put("ver", BuildConfig.VERSION_NAME).put("boot", JournalStore.bootKey(c)).put("upMin", SystemClock.elapsedRealtime() / 60_000L)
                         .put("at", JournalStore.iso(System.currentTimeMillis())).put("clk", JournalStore.clockTrusted() ? 1 : 0)
                         .put("shell", BoxShell.enabled(c));
+                    BoxId.put(c, s);
                     JSONObject body = new JSONObject().put("p_device_id", who[2]).put("p_secret", who[3]).put("p_state", s);
-                    BoxShell.post("beat", who[0] + "/rest/v1/rpc/tv_box_beat", who[1], body.toString());
+                    String answer = BoxShell.post("beat", who[0] + "/rest/v1/rpc/tv_box_beat", who[1], body.toString());
                     beatMissing = false;
+                    // The screen's name in the admin site comes back with the beat: the box takes it as its own name.
+                    String screenName = "";
+                    try {
+                        screenName = new JSONObject(answer).optString("name", "");
+                    } catch (Throwable ignored) { /* an older server: no name */ }
+                    BoxId.afterBeat(c, screenName);
                 } catch (NetWatch.HttpError e) {
                     // A server without the box beat yet (the migration not applied): asked again in an hour.
                     if (e.status == 404) beatMissing = true;

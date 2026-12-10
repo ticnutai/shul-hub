@@ -61,6 +61,7 @@ export const KIND_LABELS: Record<string, string> = {
   "box-day": "סיכום יממה",
   "box-trimmed": "שורות שנמחקו",
   "box-journal": "שורות שהשרת דחה",
+  "box-id": "זיהוי הקופסה",
   "server-gap": "השרת לא שמע",
 };
 

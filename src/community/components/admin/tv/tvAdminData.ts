@@ -94,6 +94,17 @@ export interface TvBoxState {
   [key: string]: unknown;
 }
 
+/** The box's marks from its beat: null when the box has never told them (an app before 1.56). */
+export function boxIdentity(state: Record<string, unknown> | null): { serial: string; name: string; androidId: string } | null {
+  if (!state) return null;
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const serial = str(state.sn), androidId = str(state.aid);
+  const raw = str(state.dn);
+  // Every MECOOL box comes named like this: said as "no name of its own".
+  const name = raw === "4K Android TV Box" ? "" : raw;
+  return serial || androidId ? { serial, name, androidId } : null;
+}
+
 /** A box's last beat and how it stood then. */
 export interface TvBoxSeen {
   at: string | null;

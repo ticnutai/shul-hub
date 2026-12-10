@@ -33,6 +33,8 @@
  *   node scripts/tv-control.mjs unkiosk                the TV's own home screen back, and the apps kiosk switched off
  *   node scripts/tv-control.mjs lock                   (part of kiosk) every other app on the box switched off
  *   node scripts/tv-control.mjs net                    the cable, the Wi-Fi, which one is in use (the two ways onto the internet)
+ *   node scripts/tv-control.mjs id                     which box this is: its serial number (on the sticker under it, "SN"), its name, its Wi-Fi card
+ *   node scripts/tv-control.mjs name "<name>"          gives the box a name of its own (shown in its settings, on the router, on the remote-access list)
  *   node scripts/tv-control.mjs nosleep                the box never goes to sleep by itself (all its sleep timers, standby, CEC)
  *   node scripts/tv-control.mjs remote [on|off]       commands for the box from the server, from anywhere (see scripts/tv-box.mjs)
  *   node scripts/tv-control.mjs pause [minutes]       the guard that brings the board back lets the box be (default 30; 0 ends it)
@@ -483,6 +485,26 @@ const commands = {
    * What each was before is kept on the box (shul_tv_nosleep_before) and printed. The app applies the same
    * at every start where the box's commands are on (BoxShell.keepAwake, 1.51+).
    */
+  /** Which box this is: several boxes of the same model look alike, the serial number does not. */
+  id() {
+    const mac = (shell("dumpsys wifi 2>/dev/null | grep -m1 -o 'MAC: [0-9a-f:]*'") || "").replace("MAC: ", "");
+    console.log(`serial number: ${shell("getprop ro.serialno")}`);
+    console.log(`name:          ${shell("settings get global device_name")}`);
+    console.log(`model:         ${shell("getprop ro.product.model")}`);
+    console.log(`Wi-Fi card:    ${mac || "-"}`);
+  },
+
+  /** A name of its own for the box (the app also takes the screen's name from the admin site, BoxId, 1.56+). */
+  name(...words) {
+    const name = words.join(" ").replace(/['"\\`$]/g, "").trim();
+    if (!name) {
+      console.log(shell("settings get global device_name"));
+      return;
+    }
+    shell(`settings put global device_name '${name}'; settings put secure bluetooth_name '${name}'`);
+    console.log(`the box is now called: ${shell("settings get global device_name")}`);
+  },
+
   async nosleep() {
     const read = () => ({
       low_power_standby_enabled: shell("settings get global low_power_standby_enabled"),

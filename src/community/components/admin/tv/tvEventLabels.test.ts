@@ -17,7 +17,7 @@ const BOX_KINDS = [
   "box-sleep", "box-sleep-reason", "box-wake", "box-wake-reason", "box-wake-try", "box-shutdown", "box-power",
   "box-heat", "box-net-link", "box-net-internet", "box-net-way", "box-net-blocked", "box-net-vpn", "box-net-server",
   "box-net-snapshot", "box-network", "box-screen-cable", "box-dream", "box-covered", "box-guard", "box-awake",
-  "box-settings", "box-clock", "box-update", "box-history", "box-before-silence", "box-day", "box-trimmed", "box-journal", "server-gap",
+  "box-settings", "box-clock", "box-update", "box-history", "box-before-silence", "box-day", "box-trimmed", "box-journal", "box-id", "server-gap",
 ];
 
 // Every kind the board's page writes (src/tv), and the server's "paired".
