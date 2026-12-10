@@ -3,6 +3,7 @@ import { zmanimFor } from "@community/lib/minyan-time";
 import { BLOCK_IDS, normalizeTvConfig } from "./config";
 import {
   CHANUKAH_DESIGN,
+  emptyPicturesPage,
   SHABBAT_ID,
   builtinOccasions,
   activeOccasions,
@@ -81,7 +82,8 @@ describe("which occasions are on", () => {
     expect(ids(activeOccasions(list, il("2026-10-09", 10), ctx))).toEqual([]);
     expect(ids(activeOccasions(list, il("2026-10-09", 19), ctx))).toEqual([SHABBAT_ID]);
     expect(ids(activeOccasions(list, il("2026-10-10", 12), ctx))).toEqual([SHABBAT_ID]);
-    expect(ids(activeOccasions(list, il("2026-10-10", 21), ctx))).toEqual([]);
+    // Saturday night, past nightfall: the coming day's - Sunday is 30 Tishrei, Rosh Chodesh Cheshvan (10.12.2026: occasions turn at nightfall).
+    expect(ids(activeOccasions(list, il("2026-10-10", 21), ctx))).toEqual([calendarId("rosh_chodesh")]);
   });
 
   it("a festival on Shabbat: both, the festival first, from the eve", () => {
@@ -172,7 +174,8 @@ describe("a special Shabbat", () => {
     const list = fromLegacy(normalizeTvConfig({}));
     // Shabbat Shuva 5787 is 19 September 2026.
     expect(ids(activeOccasions(list, il("2026-09-18", 19), ctx))).toEqual([calendarId("shabbat_shuva"), SHABBAT_ID]);
-    expect(ids(activeOccasions(list, il("2026-09-19", 21), ctx))).toEqual([]);
+    // Past nightfall the coming day's: Sunday 20 September is 9 Tishrei, Erev Yom Kippur.
+    expect(ids(activeOccasions(list, il("2026-09-19", 21), ctx))).toEqual([calendarId("erev_yom_kippur")]);
   });
 });
 
@@ -232,5 +235,28 @@ describe("Chanukah and Rosh Chodesh (10.12.2026)", () => {
       [calendarId("chanukah"), [calendarId("rosh_chodesh")]],
       ["o_chanukahpics", []],
     ]);
+  });
+});
+
+describe("a screen of pictures with no pictures", () => {
+  const day = il("2026-12-10", 11);
+  const base = builtinOccasions().find((o) => o.id === calendarId("chanukah"))!;
+  const pics = (pictures: string[]): Occasion => ({
+    ...base, id: "o_chanukahpics", name: "חנוכה · תמונות", overlap: "separate", elements: [], items: [], blocks: [], screen: null, pictures,
+  });
+  const pageOf = (o: Occasion) => occasionPages(activeOccasions([...builtinOccasions(), o], day, ctx)).find((p) => p.main.occasion.id === o.id)!;
+
+  it("is left off the wall while it has none", () => {
+    expect(emptyPicturesPage(pageOf(pics([])))).toBe(true);
+    expect(emptyPicturesPage(pageOf(pics(["style:0"])))).toBe(true);
+  });
+
+  it("comes back with the first picture", () => {
+    expect(emptyPicturesPage(pageOf(pics(["https://example.org/a.jpg"])))).toBe(false);
+  });
+
+  it("never hides a screen with a card on it", () => {
+    const pages = occasionPages(activeOccasions(builtinOccasions(), day, ctx));
+    expect(pages.some(emptyPicturesPage)).toBe(false);
   });
 });

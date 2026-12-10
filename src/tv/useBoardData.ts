@@ -27,7 +27,7 @@ import { dayScreen, readScreens } from "./screens";
 import { useOfflineSnapshot } from "./useOfflineSnapshot";
 import { checkClock } from "./clock";
 import { shabbatNow } from "./shabbat";
-import { CARD_BLOCK, occasionPagesNow, pageDisplay, SHABBAT_ID, type OccasionPage } from "./occasions";
+import { CARD_BLOCK, emptyPicturesPage, occasionPagesNow, pageDisplay, SHABBAT_ID, type OccasionPage } from "./occasions";
 import type { DaySchedule } from "./OccasionCard";
 import { shiurOn } from "@community/lib/shiurDays";
 import { galleryHoldSeconds, type Gallery } from "./galleries";
@@ -392,7 +392,7 @@ function withOccasions(board: BoardSlide[], built: BoardSlide[], config: TvConfi
   if (!checkClock(now).trusted) return board;
   const zmanimOn = (d: Date) => zmanimFor(d, data.settings);
   const { pages } = occasionPagesNow(config, data.settings, now, zmanimOn);
-  const shown = pages.filter((p) => pageDisplay(p) !== "off");
+  const shown = pages.filter((p) => pageDisplay(p) !== "off" && !emptyPicturesPage(p));
   if (!shown.length) return board;
 
   const byBlock = new Map<BlockId, BoardSlide[]>();

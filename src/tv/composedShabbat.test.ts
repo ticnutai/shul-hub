@@ -79,7 +79,10 @@ describe("on a board built of screens", () => {
   });
 
   it("and the weekday board is back after Shabbat ends", () => {
-    expect(onWall(board(ALL), "2026-10-10T20:30:00")).toEqual(["screen:board:composed"]);
+    // (Sunday is Rosh Chodesh Cheshvan, whose screen is on from nightfall too - 10.12.2026.)
+    const wall = onWall(board(ALL), "2026-10-10T20:30:00");
+    expect(wall).toContain("screen:board:composed");
+    expect(wall.some((id) => /shabbat/.test(id))).toBe(false);
   });
 
   it("what is on the Shabbat screen is the gabbai's to decide", () => {

@@ -549,8 +549,12 @@ function fallsOn(o: Occasion, date: Date, cache?: DayCache): boolean {
  */
 export function activeOccasions(list: Occasion[], now: Date, ctx: OccasionContext): ActiveOccasion[] {
   const out: ActiveOccasion[] = [];
-  const holy = holyWindow(now, ctx.zmanimFor(now), ctx.zmanimFor, ctx.endMinutes);
-  const day = holy?.date ?? now;
+  const z = ctx.zmanimFor(now);
+  const holy = holyWindow(now, z, ctx.zmanimFor, ctx.endMinutes);
+  // From nightfall the coming day's occasions (the gabbai, 10.12.2026: "מועדים מתחלפים בצאת הכוכבים"):
+  // on the evening of 30 Kislev, Rosh Chodesh's second day and the seventh night of Chanukah.
+  const afterTzeit = Boolean(z?.tzeit && now.getTime() >= z.tzeit.getTime());
+  const day = holy?.date ?? (afterTzeit ? new Date(now.getTime() + 86_400_000) : now);
   const cache: DayCache = new Map();
   for (const o of list) {
     if (!o.enabled) continue;
@@ -598,6 +602,24 @@ export function occasionPages(active: ActiveOccasion[]): OccasionPage[] {
     case "separate":
       return active.map((a) => ({ main: a, with: [] }));
   }
+}
+
+/**
+ * A screen of pictures with no pictures left (10.12.2026: the gabbai cleared the Chanukah pictures and
+ * kept the screen for new ones): an occasion of pictures alone - nothing of a card, no lines, none of the
+ * board's parts, no screen of its own - sharing its screen with no other. It is left off the wall
+ * rather than shown as an empty frame, and comes back with the first picture uploaded.
+ */
+export function emptyPicturesPage(page: OccasionPage): boolean {
+  const o = page.main.occasion;
+  return (
+    !page.with.length &&
+    !o.screen &&
+    !o.elements.length &&
+    !o.items.length &&
+    !o.blocks.length &&
+    !o.pictures.some((p) => /^https:\/\//.test(p))
+  );
 }
 
 /**
