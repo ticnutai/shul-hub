@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { zmanimFor } from "@community/lib/minyan-time";
 import { BLOCK_IDS, normalizeTvConfig } from "./config";
 import {
+  CHANUKAH_DESIGN,
   SHABBAT_ID,
+  builtinOccasions,
   activeOccasions,
   calendarId,
   fromLegacy,
@@ -187,5 +189,48 @@ describe("an occasion's uploaded pictures", () => {
     });
     expect(c.occasions[0]!.uploads).toEqual(["https://x.test/a.jpg", "https://x.test/b.jpg"]);
     expect(normalizeTvConfig({ occasions: [o] }).occasions[0]!.uploads).toEqual([]);
+  });
+});
+
+describe("Chanukah and Rosh Chodesh (10.12.2026)", () => {
+  // 30 Kislev 5787: the sixth day of Chanukah and the first of Rosh Chodesh Tevet.
+  const day = il("2026-12-10", 11);
+
+  it("are one screen by default, led by Chanukah", () => {
+    for (const list of [builtinOccasions(), fromLegacy(normalizeTvConfig({}))]) {
+      const pages = occasionPages(activeOccasions(list, day, ctx));
+      expect(pages).toHaveLength(1);
+      expect(pages[0].main.occasion.id).toBe(calendarId("chanukah"));
+      expect(ids(pages[0].with)).toEqual([calendarId("rosh_chodesh")]);
+    }
+  });
+
+  it("wear the painted room with the menorah by default, on Chanukah's screen", () => {
+    for (const list of [builtinOccasions(), fromLegacy(normalizeTvConfig({}))]) {
+      expect(list.find((o) => o.id === calendarId("chanukah"))).toMatchObject({ design: CHANUKAH_DESIGN, designOn: "screen" });
+    }
+  });
+
+  it("can still be a screen each", () => {
+    const separate = builtinOccasions().map((o) => (o.id === calendarId("chanukah") ? { ...o, overlap: "separate" as const } : o));
+    expect(occasionPages(activeOccasions(separate, day, ctx)).map((p) => p.main.occasion.id)).toEqual([
+      calendarId("chanukah"),
+      calendarId("rosh_chodesh"),
+    ]);
+  });
+
+  it("keep a screen of pictures that asked for its own beside the shared one", () => {
+    const pics: Occasion = {
+      ...builtinOccasions().find((o) => o.id === calendarId("chanukah"))!,
+      id: "o_chanukahpics",
+      name: "חנוכה · תמונות",
+      overlap: "separate",
+    };
+    const list = [...builtinOccasions(), pics];
+    const pages = occasionPages(activeOccasions(list, day, ctx));
+    expect(pages.map((p) => [p.main.occasion.id, ids(p.with)])).toEqual([
+      [calendarId("chanukah"), [calendarId("rosh_chodesh")]],
+      ["o_chanukahpics", []],
+    ]);
   });
 });

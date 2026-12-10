@@ -180,6 +180,13 @@ export const MAX_OCCASION_PICTURES = 12;
 export const MAX_OCCASION_UPLOADS = 30;
 export const SHABBAT_BLESSING = "בּוֹאִי בְשָׁלוֹם עֲטֶרֶת בַּעְלָהּ, גַּם בְּשִׂמְחָה וּבְצָהֳלָה";
 
+/**
+ * Chanukah's own screen, by default, at every synagogue (10.12.2026, the gabbai of אפי קפיטל): the
+ * painted room with the gold menorah lit by the day (roomDesigns.ts, "חנוכה — חנוכייה לפי היום"), in red
+ * and gold - not the plain card on the board's own colours. A synagogue that chose another keeps it.
+ */
+export const CHANUKAH_DESIGN = "d_room_hanukkahlive";
+
 /** The festivals kept from candle lighting to nightfall, like Shabbat. */
 const YOM_TOV = new Set(["rosh_hashana", "yom_kippur", "sukkot", "shmini_atzeret", "pesach", "shvii_shel_pesach", "shavuot"]);
 
@@ -230,7 +237,7 @@ function builtinDefault(def: SpecialDayDef | null): Occasion {
     items: [],
     pictures: eventSlides(undefined, stylesFor(def)).map((s) => ("image" in s ? s.image : `style:${s.variant}`)),
     pictureSeconds: 30,
-    design: null,
+    design: def.key === "chanukah" ? CHANUKAH_DESIGN : null,
     designOn: "screen",
     screen: null,
   };
@@ -335,8 +342,13 @@ export function fromLegacy(c: TvConfig): Occasion[] {
       seconds: festivalAlone?.seconds || c.eventEverySeconds,
       elements: c.eventDetail === "short" ? SHORT : FULL,
       pictures: eventSlides(images, stylesFor(def), c.eventStyles[key]).map((s) => ("image" in s ? s.image : `style:${s.variant}`)),
-      design: key === "rosh_chodesh" ? designFor("roshChodesh") : def.group === "national" ? null : designFor("festival"),
-      designOn: "board" as const,
+      ...(key === "chanukah" && !designFor("festival")
+        ? // No look of its own for the festivals: Chanukah's painted room, on its own screen.
+          { design: CHANUKAH_DESIGN, designOn: "screen" as const }
+        : {
+            design: key === "rosh_chodesh" ? designFor("roshChodesh") : def.group === "national" ? null : designFor("festival"),
+            designOn: "board" as const,
+          }),
     };
   });
 }
@@ -567,7 +579,10 @@ export interface OccasionPage {
 
 /**
  * What the occasions on now come to on the wall. The one higher in the list
- * decides: only itself, all of them on one screen, or a screen each.
+ * decides: only itself, all of them on one screen, or a screen each. On one
+ * screen ("together", the default - Chanukah and Rosh Chodesh on one screen),
+ * an occasion that asked for a screen of its own ("separate", such as a
+ * screen of pictures) still gets it, after the shared one.
  */
 export function occasionPages(active: ActiveOccasion[]): OccasionPage[] {
   if (!active.length) return [];
@@ -576,7 +591,10 @@ export function occasionPages(active: ActiveOccasion[]): OccasionPage[] {
     case "only":
       return [{ main: top, with: [] }];
     case "together":
-      return [{ main: top, with: rest }];
+      return [
+        { main: top, with: rest.filter((a) => a.occasion.overlap !== "separate") },
+        ...rest.filter((a) => a.occasion.overlap === "separate").map((a) => ({ main: a, with: [] })),
+      ];
     case "separate":
       return active.map((a) => ({ main: a, with: [] }));
   }
