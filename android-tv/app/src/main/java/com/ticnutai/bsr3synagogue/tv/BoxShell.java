@@ -270,12 +270,25 @@ final class BoxShell {
             NetWatch.serverReport(source, true, "", SystemClock.elapsedRealtime() - started);
             return answer;
         } catch (Exception e) {
-            NetWatch.serverReport(source, false, NetWatch.errClass(e), SystemClock.elapsedRealtime() - started);
+            // A 4xx is the server answering ("this request is wrong"), not the server missing.
+            boolean answered = e instanceof NetWatch.HttpError && ((NetWatch.HttpError) e).status >= 400 && ((NetWatch.HttpError) e).status < 500;
+            NetWatch.serverReport(source, answered, answered ? "" : NetWatch.errClass(e), SystemClock.elapsedRealtime() - started);
             throw e;
         }
     }
 
+    /**
+     * The database cannot keep the "zero" character (\u0000) in any text: one such character anywhere in a
+     * request - a line of the journal, a command's output, a name read from the box - makes the server refuse
+     * the whole request (22P05), and the box would send the same request again forever. Removed from every
+     * request; an escaped backslash before it ("\\u0000", the six letters themselves) is left alone.
+     */
+    static String clean(String body) {
+        return body.indexOf("\\u0000") < 0 ? body : body.replaceAll("(?<!\\\\)((?:\\\\\\\\)*)\\\\u0000", "$1");
+    }
+
     private static String send(String address, String key, String body) throws Exception {
+        body = clean(body);
         HttpURLConnection http = (HttpURLConnection) new URL(address).openConnection();
         try {
             http.setConnectTimeout(15_000);

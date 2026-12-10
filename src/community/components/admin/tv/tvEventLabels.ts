@@ -60,6 +60,7 @@ export const KIND_LABELS: Record<string, string> = {
   "box-before-silence": "לפני השקט",
   "box-day": "סיכום יממה",
   "box-trimmed": "שורות שנמחקו",
+  "box-journal": "שורות שהשרת דחה",
   "server-gap": "השרת לא שמע",
 };
 

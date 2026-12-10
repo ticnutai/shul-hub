@@ -81,6 +81,14 @@ final class JournalStore {
     private static final int MAX_LINES = 1200, MAX_BYTES = 600_000, MAX_PINNED = 1500;
     private static final int MAX_MESSAGE = 400, MAX_DETAILS = 3000;
     private static final int BATCH_LINES = 100, BATCH_BYTES = 256 * 1024;
+    /*
+     * How many lines go in one request now. A request the server refuses as wrong (4xx) is not sent again as
+     * it is - that would hold the whole journal back forever behind one bad line: it is halved until the bad
+     * line goes alone, and a single line refused is let go of (with a line that says so). Grows back after
+     * every request the server keeps. On the network thread only.
+     */
+    private static int batchMax = BATCH_LINES;
+    private static int refused = 0;
     private static final long SEND_EVERY_MS = 30_000L, OFFLINE_TRY_MS = 5 * 60_000L;
     private static final long[] BACKOFF_MS = { 30_000L, 60_000L, 120_000L, 300_000L };
     private static final long REPEAT_MS = 10 * 60_000L, HOUR_MS = 60 * 60_000L;
@@ -835,7 +843,7 @@ final class JournalStore {
             StringBuilder arr = new StringBuilder("[");
             int size = 2;
             for (Entry e : lines) {
-                if (ids.size() >= BATCH_LINES || (size + e.size > BATCH_BYTES && !ids.isEmpty())) break;
+                if (ids.size() >= batchMax || (size + e.size > BATCH_BYTES && !ids.isEmpty())) break;
                 JSONObject o = new JSONObject(e.o.toString());
                 o.remove("pin");
                 if (!ids.isEmpty()) arr.append(',');
@@ -858,12 +866,57 @@ final class JournalStore {
         String answer;
         try {
             answer = BoxShell.post("journal", who[0] + "/rest/v1/rpc/tv_log", who[1], body);
+        } catch (NetWatch.HttpError e) {
+            if (e.status >= 400 && e.status < 500) {
+                // The server refused this request as wrong: never the same request again.
+                failures = 0;
+                if (ids.size() > 1) {
+                    batchMax = Math.max(1, ids.size() / 2);
+                    nextSendEl = SystemClock.elapsedRealtime() + 2_000L;
+                    Log.w(TAG, "The server refused a batch of " + ids.size() + " lines: trying " + batchMax + " at a time");
+                    return;
+                }
+                final String bad = ids.get(0);
+                refused += 1;
+                io.execute(() -> {
+                    try {
+                        for (Iterator<Entry> it = lines.iterator(); it.hasNext(); ) {
+                            Entry x = it.next();
+                            if (bad.equals(x.id)) {
+                                it.remove();
+                                bytes -= x.size;
+                                rewrite(c);
+                                break;
+                            }
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "Could not let go of the refused line: " + t.getMessage());
+                    }
+                });
+                nextSendEl = SystemClock.elapsedRealtime() + 2_000L;
+                Log.w(TAG, "The server refused one line of the journal, let go of it: " + e.getMessage());
+                return;
+            }
+            failures += 1;
+            nextSendEl = SystemClock.elapsedRealtime() + BACKOFF_MS[Math.min(failures, BACKOFF_MS.length) - 1];
+            throw e;
         } catch (Exception e) {
             failures += 1;
             nextSendEl = SystemClock.elapsedRealtime() + BACKOFF_MS[Math.min(failures, BACKOFF_MS.length) - 1];
             throw e;
         }
         failures = 0;
+        batchMax = Math.min(BATCH_LINES, batchMax * 2);
+        if (refused > 0) {
+            int n = refused;
+            refused = 0;
+            try {
+                BoxJournal.note(c, "warn", "box-journal", "השרת דחה " + JournalStore.count(n, "שורה אחת", "שתי שורות", "שורות") + " מיומן הקופסה, " + (n == 1 ? "והיא נמחקה" : "והן נמחקו") + " כדי שהיומן ימשיך להישלח",
+                    new JSONObject().put("refused", n), 0);
+            } catch (Throwable ignored) {
+                // Only a note.
+            }
+        }
         if (accepted(answer, ids.size()) < ids.size()) {
             // The server answered, and kept fewer lines than were sent: a screen the gabbai has not paired yet (tv_log
             // keeps none of the box's lines until then). Kept here, not let go of as if sent, and tried again in a
