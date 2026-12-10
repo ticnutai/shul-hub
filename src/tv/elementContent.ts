@@ -73,7 +73,8 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
     ...(context ? { title:config?.texts['header.title']??context.name,
       date:`${day!.hebrew} · ${day!.weekday}`,
       // The day's special days in a line - Rosh Chodesh with its month and, on two days, which: "ראש חודש חשון · היום הראשון".
-      occasion:dayTitleOn(now),
+      // From nightfall the coming day's ("ראש חודש טבת · היום השני" on the evening of 30 Kislev), like the occasions themselves.
+      occasion:dayTitleOn(day!.occasionDate),
       zmanim:keys.map(k=>[config?.texts[`zman.${k}`]??ZMAN_DISPLAY_LABELS[k],formatTime(context.zmanim[k])] as [string,string]),
       zmanKeys:[...keys],hiddenZmanKeys:keys.filter(k=>config?.hidden.includes(`zman.${k}`)),
       parasha:day!.parasha??undefined,dafYomi:`דף יומי: ${dafYomi(now)?.label??'—'}`,amudYomi:`עמוד יומי: ${amudYomi(now).label}`,seasonal:keepTogether(seasonalPrayers(day!.prayerDate).text),

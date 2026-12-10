@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { civilHDate } from "@/lib/jewishDay";
 import { hebrewDayAt } from "./hebrewDay";
+import { zmanimFor } from "@community/lib/minyan-time";
+import { dayTitleOn } from "@community/lib/specialDays";
 
 // Israel, winter time (UTC+2). Saturday 31.10.2026 - כ׳ חשון, פרשת וירא; sunset about 16:52.
 const at = (iso: string) => new Date(iso);
@@ -35,5 +37,16 @@ describe("the day on the board: each part turns at its own time", () => {
 
   it("without the day's zmanim: the civil day", () => {
     expect(hebrewDayAt(at("2026-10-31T19:21:00Z"), null).weekday).toBe("יום שבת");
+  });
+});
+
+describe("the day's occasions are named from nightfall", () => {
+  it("names the coming day once the stars are out", () => {
+    const at = (iso: string) => new Date(iso);
+    const z = zmanimFor(at("2026-12-10T10:00:00Z"), null);
+    const before = hebrewDayAt(at("2026-12-10T14:00:00Z"), z, 40); // 16:00, before nightfall
+    const after = hebrewDayAt(at("2026-12-10T19:30:00Z"), z, 40); // 21:30
+    expect(dayTitleOn(before.occasionDate)).toContain("היום הראשון");
+    expect(dayTitleOn(after.occasionDate)).toContain("היום השני");
   });
 });

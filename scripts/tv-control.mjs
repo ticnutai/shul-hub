@@ -33,6 +33,7 @@
  *   node scripts/tv-control.mjs unkiosk                the TV's own home screen back, and the apps kiosk switched off
  *   node scripts/tv-control.mjs lock                   (part of kiosk) every other app on the box switched off
  *   node scripts/tv-control.mjs net                    the cable, the Wi-Fi, which one is in use (the two ways onto the internet)
+ *   node scripts/tv-control.mjs check                  the setup board: every step of a box ready for a wall, each marked done or not (in Hebrew)
  *   node scripts/tv-control.mjs id                     which box this is: its serial number (on the sticker under it, "SN"), its name, its Wi-Fi card
  *   node scripts/tv-control.mjs name "<name>"          gives the box a name of its own (shown in its settings, on the router, on the remote-access list)
  *   node scripts/tv-control.mjs nosleep                the box never goes to sleep by itself (all its sleep timers, standby, CEC)
@@ -485,6 +486,57 @@ const commands = {
    * What each was before is kept on the box (shul_tv_nosleep_before) and printed. The app applies the same
    * at every start where the box's commands are on (BoxShell.keepAwake, 1.51+).
    */
+  /**
+   * The setup board (the gabbai, 10.12.2026: "a work board, a tick on every step"): every step a box on a
+   * wall needs, checked on the box itself and on the server, each marked done or not. Nothing is changed.
+   * The order is the order to do them in - the board as the home screen and nothing else on the TV first.
+   */
+  async check() {
+    const g = (k) => shell(`settings get ${k}`);
+    const op = (o) => shell(`appops get ${APP_ID} ${o}`);
+    const serial = shell("getprop ro.serialno");
+    const version = (shell(`dumpsys package ${APP_ID} 2>/dev/null | grep -m1 versionName`) || "").replace(/.*versionName=/, "").trim();
+    const home = shell("cmd role get-role-holders android.app.role.HOME");
+    const launchable = new Set();
+    for (const category of ["android.intent.category.LEANBACK_LAUNCHER", "android.intent.category.LAUNCHER"]) {
+      for (const line of shell(`cmd package query-activities --brief -a android.intent.action.MAIN -c ${category}`).split(/\n/)) {
+        const m = line.trim().match(/^([\w.]+)\//);
+        if (m && m[1] !== APP_ID && !KIOSK_KEEP.some((re) => re.test(m[1]))) launchable.add(m[1]);
+      }
+    }
+    const cec = shell("cmd hdmi_control cec_setting get power_control_mode 2>/dev/null");
+    const lps = g("global low_power_standby_enabled");
+    const awake = g("secure attentive_timeout") === "-1" && g("secure sleep_timeout") === "-1" && Number(g("system screen_off_timeout")) > 86_400_000
+      && g("global stay_on_while_plugged_in") === "7" && g("secure screensaver_enabled") === "0" && lps !== "1";
+    const tailscale = shell("pm list packages com.tailscale.ipn").includes("com.tailscale.ipn");
+    // The server: the screen whose box reported this serial number (app 1.56+).
+    let server = null;
+    try {
+      const { signIn, rows } = await import("./lib/admin.mjs");
+      const h = await signIn();
+      const list = await rows(h, "tv_devices?select=id,name,approved,community_id,box_state,last_seen_at");
+      server = list.find((d) => d.box_state?.sn === serial) ?? null;
+    } catch {
+      server = null;
+    }
+    const steps = [
+      ["האפליקציה מותקנת", Boolean(version), version ? `גרסה ${version}` : "לא מותקנת"],
+      ["הלוח הוא מסך הבית", home.includes(APP_ID), home || "-"],
+      ["כל שאר האפליקציות כבויות", launchable.size === 0, launchable.size ? `עוד פתוחות: ${[...launchable].join(", ")}` : "רק הלוח וההגדרות"],
+      ["הלוח חוזר לבד מעל כל דבר", /allow/.test(op("SYSTEM_ALERT_WINDOW")), ""],
+      ["האפליקציה מתעדכנת לבד", /allow/.test(op("REQUEST_INSTALL_PACKAGES")), ""],
+      ["הקופסה לא נרדמת", awake, awake ? "" : "יש טיימר שינה, כיבוי מסך או שומר מסך"],
+      ["כיבוי הטלוויזיה לא מכבה את הקופסה", /none/.test(cec) || !cec, ""],
+      ["המסך מצומד לבית כנסת", Boolean(server?.approved && server?.community_id), server ? server.name : "לא נמצא בשרת לפי המספר הסידורי"],
+      ["שליטה מרחוק דרך השרת", server?.box_state?.shell === true, ""],
+      ["לקופסה יש שם משלה", Boolean(server && server.box_state?.dn === server.name), server?.box_state?.dn ?? g("global device_name")],
+      ["גישה מרחוק נוספת (תוכנת הרשת הפרטית)", tailscale, tailscale ? "" : "לא מותקנת (רשות)"],
+    ];
+    console.log(`\nלוח הקמה - קופסה ${serial}${server ? ` ("${server.name}")` : ""}\n`);
+    for (const [name, ok, note] of steps) console.log(`${ok ? "✅" : "❌"} ${name}${note ? `  -  ${note}` : ""}`);
+    console.log(`\n${steps.filter((x) => x[1]).length} מתוך ${steps.length} שלבים מוכנים`);
+  },
+
   /** Which box this is: several boxes of the same model look alike, the serial number does not. */
   id() {
     const mac = (shell("dumpsys wifi 2>/dev/null | grep -m1 -o 'MAC: [0-9a-f:]*'") || "").replace("MAC: ", "");

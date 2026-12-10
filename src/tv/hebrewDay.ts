@@ -33,6 +33,8 @@ export function hebrewDayAt(now: Date, z: { sunset?: Date | null; tzeit: Date | 
     weekday: `יום ${DAYS[wd]}`,
     parasha: weeklyParasha(parashaDay),
     prayerDate: night ? new Date(now.getTime() + 86_400_000) : now,
+    /** The day whose occasions are named: from nightfall, the coming one (the gabbai, 10.12.2026). */
+    occasionDate: afterTzeit ? new Date(now.getTime() + 86_400_000) : now,
     /** Changes when any of the above does: for what is worked out once a day. */
     key: `${now.toDateString()}|${night ? 1 : 0}|${afterTzeit ? 1 : 0}|${afterShabbat ? 1 : 0}`,
   };
