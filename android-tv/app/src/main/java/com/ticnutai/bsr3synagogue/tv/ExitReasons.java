@@ -249,7 +249,7 @@ final class ExitReasons {
         return new JSONObject()
             .put("reason", reasonRaw(x.getReason())).put("status", x.getStatus()).put("importance", x.getImportance())
             .put("pss", x.getPss()).put("rss", x.getRss()).put("processName", x.getProcessName()).put("description", desc)
-            .put("summary", summary == null ? "" : new String(summary, StandardCharsets.UTF_8))
+            .put("summary", ours(summary))
             .put("exitAt", JournalStore.iso(x.getTimestamp()));
     }
 
@@ -336,9 +336,22 @@ final class ExitReasons {
     }
 
     /** "f1 i0 nE v1 b0 m180 g0" in words: "באותו רגע: הלוח היה על המסך, המסך כבוי, היה אינטרנט, ...". */
+    /**
+     * The app's own summary ("f1 i1 n- v1 ...", plain letters and digits), or "" when the bytes are not it.
+     * The browser component inside the app sets its own summary in the same process (its version and a
+     * binary hash), and the last one set is what Android keeps: read as the app's, its bytes made false
+     * words ("f67..." -> "the board was not on the screen") and a zero character that made the server
+     * refuse the whole journal (seen on the second box, 10.12.2026).
+     */
+    static String ours(byte[] summary) {
+        if (summary == null || summary.length == 0 || summary.length > 200) return "";
+        for (byte b : summary) if (b < 0x20 || b > 0x7e) return "";
+        return new String(summary, StandardCharsets.US_ASCII);
+    }
+
     static String stateHe(byte[] summary) {
-        if (summary == null || summary.length == 0) return "";
-        String s = new String(summary, StandardCharsets.UTF_8);
+        String s = ours(summary);
+        if (s.isEmpty()) return "";
         List<String> parts = new ArrayList<>();
         boolean blocked = false, none = false, valid = false, validKnown = false;
         for (String t : s.trim().split("\\s+")) {
