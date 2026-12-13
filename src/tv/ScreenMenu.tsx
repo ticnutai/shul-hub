@@ -74,6 +74,12 @@ const CONFIRM_MS = 8_000;
 /** A second OK sooner than this is the remote repeating the first. */
 const CONFIRM_MIN_MS = 600;
 
+/**
+ * The box's own code, for when the server cannot be asked (13.12.2026: "גם אם אין אינטרנט"). The same six
+ * digits the app asks for after Back five times (android-tv CodeGate.java).
+ */
+export const OFFLINE_CODE = "543211";
+
 export function ScreenMenu({
   open,
   onClose,
@@ -99,12 +105,26 @@ export function ScreenMenu({
   const [digits, setDigits] = useState([0, 0, 0, 0]);
   const [at, setAt] = useState(0);
   const pinRef = useRef("");
+  /**
+   * No answer from the server: the box's own code (OFFLINE_CODE, six digits) is asked for instead, and checked
+   * here on the screen - the same code the app checks after Back five times (CodeGate.java).
+   */
+  const [offline, setOffline] = useState(false);
+  const offlineRef = useRef(false);
+  offlineRef.current = offline;
+  const last = digits.length - 1;
   /** The kit the arrows stand on, along the row of pictures. */
   const [kitAt, setKitAt] = useState(0);
   const [wearing, setWearing] = useState<string | null>(null);
   const [worn, setWorn] = useState<string | null>(null);
   const [communities, setCommunities] = useState<CommunityChoice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * The code screen's own message. It shared `error` with the list once, and the right code - clearing it -
+   * wiped "no connection" too: the menu then waited for a list that was never coming, said "טוען…", and held
+   * every arrow (seen on the emulator, 13.12.2026).
+   */
+  const [pinError, setPinError] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const liveIndex = useRef(0);
@@ -183,6 +203,8 @@ export function ScreenMenu({
     setConfirm(null);
     setDigits([0, 0, 0, 0]);
     setAt(0);
+    setOffline(false);
+    setPinError(null);
     setWearing(null);
     setWorn(null);
     pinRef.current = "";
@@ -195,7 +217,15 @@ export function ScreenMenu({
     let alive = true;
     unlock("")
       .then((free) => alive && setLock(free ? "open" : "pin"))
-      .catch(() => alive && setLock("pin"));
+      // No answer from the server (no internet): the synagogue's code cannot be checked, and a menu that stayed
+      // locked left a box with no network and no way to its own Wi-Fi settings (the Xiaomi box, 10.12.2026).
+      // The box's own code opens it then, checked on the screen (13.12.2026).
+      .catch(() => {
+        if (!alive) return;
+        setOffline(true);
+        setDigits(Array(OFFLINE_CODE.length).fill(0));
+        setLock("pin");
+      });
     return () => {
       alive = false;
     };
@@ -255,20 +285,31 @@ export function ScreenMenu({
   const tryPin = (d: number[]) => {
     if (!unlock || busyRef.current) return;
     const pin = d.join("");
+    if (offlineRef.current) {
+      if (pin === OFFLINE_CODE) {
+        setPinError(null);
+        setLock("open");
+      } else {
+        setPinError("הקוד שגוי");
+        setDigits(Array(OFFLINE_CODE.length).fill(0));
+        setAt(0);
+      }
+      return;
+    }
     busyRef.current = true;
     unlock(pin)
       .then((ok) => {
         if (ok) {
           pinRef.current = pin;
-          setError(null);
+          setPinError(null);
           setLock("open");
         } else {
-          setError("הקוד שגוי");
+          setPinError("הקוד שגוי");
           setDigits([0, 0, 0, 0]);
           setAt(0);
         }
       })
-      .catch(() => setError("אין חיבור - נסו שוב"))
+      .catch(() => setPinError("אין חיבור - נסו שוב"))
       .finally(() => {
         busyRef.current = false;
       });
@@ -291,7 +332,7 @@ export function ScreenMenu({
         if (digit !== null) {
           const d = digits.map((x, i) => (i === at ? digit : x));
           setDigits(d);
-          if (at < 3) setAt(at + 1);
+          if (at < last) setAt(at + 1);
           else tryPin(d);
           return;
         }
@@ -304,7 +345,7 @@ export function ScreenMenu({
             break;
           // The digits read left to right, as numbers do.
           case "ArrowRight":
-            setAt((a) => Math.min(3, a + 1));
+            setAt((a) => Math.min(last, a + 1));
             break;
           case "ArrowLeft":
             setAt((a) => Math.max(0, a - 1));
@@ -312,7 +353,7 @@ export function ScreenMenu({
           case "Enter":
           case " ":
             if (e.repeat) break;
-            if (at < 3) setAt(at + 1);
+            if (at < last) setAt(at + 1);
             else tryPin(digits);
             break;
           default:
@@ -428,8 +469,8 @@ export function ScreenMenu({
     return (
       <div className="tv-menu" role="dialog" aria-label="קוד לתפריט" data-testid="screen-menu">
         <div className="tv-menu-card">
-          <div className="tv-menu-title">קוד התפריט</div>
-          {error && <div className="tv-menu-note is-error">{error}</div>}
+          <div className="tv-menu-title">{offline ? "אין אינטרנט · קוד הקופסה" : "קוד התפריט"}</div>
+          {pinError && <div className="tv-menu-note is-error">{pinError}</div>}
           {lock === "checking" ? (
             <div className="tv-menu-note">טוען…</div>
           ) : (

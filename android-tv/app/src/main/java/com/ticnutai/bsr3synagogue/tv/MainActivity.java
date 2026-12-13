@@ -58,6 +58,12 @@ public class MainActivity extends BridgeActivity {
         // screen wake lock; this covers the case where that API is missing on
         // an older Android TV WebView.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // Behind the board, always: Jerusalem's sky through a window of stone - never black, never white, never
+        // another screen (the gabbai, 10.12.2026: "at worst a picture of the sky, something holy"). It is what
+        // shows while the page is not drawn yet, while it is being rebuilt, and while it rests after crashes.
+        try {
+            getWindow().setBackgroundDrawableResource(R.drawable.calm_sky);
+        } catch (Throwable ignored) { /* the default background */ }
 
         // Hide the system bars. They serve no purpose without a remote in use
         // and, being static and bright, are the most likely thing on screen to
@@ -79,6 +85,9 @@ public class MainActivity extends BridgeActivity {
             // The updater, reachable from the board on the website too (NativeBridge).
             WebView web = getBridge().getWebView();
             web.addJavascriptInterface(new NativeBridge(this, web), NativeBridge.NAME);
+            // Until the page paints, the sky behind it shows through - not a white page.
+            web.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            watchUnresponsive(web);
             // The board's pictures from the box itself when there is no internet (OfflineStore).
             getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
                 @Override
@@ -285,6 +294,82 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /* The way out for a person at the box, whatever the page does (10.12.2026, the Xiaomi box locked out of its
+       own settings with no internet - the board's menu asked the server for its code): Back five times within
+       four seconds asks for the box's code (CodeGate), and the right code opens the box's settings, the guard
+       let be for a quarter of an hour. In the app itself, so it works with no internet, with a stuck page,
+       with no menu at all. */
+    // Static: a second Back may close the board and Android opens it again as the home screen - the count goes on.
+    private static final long[] backPresses = new long[5];
+    private static int backAt = 0;
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        try {
+            if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK && event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                long now = SystemClock.elapsedRealtime();
+                backPresses[backAt % 5] = now;
+                backAt += 1;
+                long oldest = backPresses[backAt % 5];
+                if (backAt >= 5 && now - oldest <= 4_000L) {
+                    backAt = 0;
+                    java.util.Arrays.fill(backPresses, 0L);
+                    // The box's code first (13.12.2026): whoever holds the remote does not reach the settings by
+                    // pressing Back alone. Checked in the app, so it opens with no internet as well.
+                    CodeGate.ask(this);
+                    return true;
+                }
+            }
+            // A remote with digits: the code typed anywhere opens the settings at once.
+            int key = event.getKeyCode();
+            if (key >= android.view.KeyEvent.KEYCODE_0 && key <= android.view.KeyEvent.KEYCODE_9
+                    && event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+                    && CodeGate.typedDigit(key - android.view.KeyEvent.KEYCODE_0)) {
+                CodeGate.openSettings(this, "קוד הקופסה הוקלד בספרות השלט");
+                return true;
+            }
+        } catch (Throwable ignored) {
+            // The key goes on as usual.
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * A page that hangs - its script stuck, the screen frozen on one moment - is not left on the wall: once the
+     * page has not answered for 30 seconds its renderer is ended, and the board is rebuilt the way a crashed
+     * page is (onRenderProcessGone). Android 10+; before it, the page's own watchdog and the guard are all.
+     */
+    private void watchUnresponsive(WebView web) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        try {
+            web.setWebViewRenderProcessClient(new android.webkit.WebViewRenderProcessClient() {
+                private long since = 0;
+
+                @Override
+                public void onRenderProcessUnresponsive(WebView view, android.webkit.WebViewRenderProcess renderer) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (since == 0) since = now;
+                    if (now - since < 30_000L || renderer == null) return;
+                    since = 0;
+                    try {
+                        BoxJournal.note(MainActivity.this, "warn", "box-renderer", "הדף של הלוח נתקע ולא הגיב חצי דקה, והאפליקציה סגרה אותו ופתחה אותו מחדש",
+                            new org.json.JSONObject().put("hung", true), 0);
+                    } catch (Throwable ignored) { /* only a note */ }
+                    try {
+                        renderer.terminate();
+                    } catch (Throwable ignored) { /* already gone */ }
+                }
+
+                @Override
+                public void onRenderProcessResponsive(WebView view, android.webkit.WebViewRenderProcess renderer) {
+                    since = 0;
+                }
+            });
+        } catch (Throwable t) {
+            // Not on this WebView: the page's own watchdog stays.
+        }
+    }
+
     /** Until when the board is let be after its page crashed again and again (time since boot); read by the guard, the quarter-hour check and onCreate. */
     private static volatile long rendererBackoffUntilEl = 0;
 
@@ -365,9 +450,11 @@ public class MainActivity extends BridgeActivity {
         if (backoff) {
             // Stays in front, dark, and opens the board itself when the 10 minutes are over (restThenReload).
             try {
-                View dark = new View(this);
-                dark.setBackgroundColor(android.graphics.Color.BLACK);
-                setContentView(dark);
+                // The sky, not a dark screen, while it rests.
+                android.widget.ImageView calm = new android.widget.ImageView(this);
+                calm.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                calm.setImageResource(R.drawable.calm_sky);
+                setContentView(calm);
             } catch (Throwable ignored) { /* the dead page is off the screen already */ }
             restThenReload();
             return;

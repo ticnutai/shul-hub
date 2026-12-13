@@ -397,7 +397,10 @@ final class BoxState {
                     // The screen's name in the admin site comes back with the beat: the box takes it as its own name.
                     String screenName = "";
                     try {
-                        screenName = new JSONObject(answer).optString("name", "");
+                        JSONObject a = new JSONObject(answer);
+                        screenName = a.optString("name", "");
+                        // And the synagogue's Wi-Fi, kept on the box for when it loses its network (NetRescue).
+                        NetRescue.store(c, a);
                     } catch (Throwable ignored) { /* an older server: no name */ }
                     BoxId.afterBeat(c, screenName);
                 } catch (NetWatch.HttpError e) {

@@ -208,6 +208,14 @@ public class BoardGuard extends Service {
                 Log.w(TAG, "Failover tick failed: " + t.getMessage());
             }
             try {
+                // And a disk-on-key with a network file connects the box to that Wi-Fi (UsbWifi).
+                UsbWifi.tick(BoardGuard.this);
+                // And the synagogue's Wi-Fi put back by the box itself when it is without the internet (NetRescue).
+                NetRescue.tick(BoardGuard.this);
+            } catch (Throwable t) {
+                Log.w(TAG, "Disk-on-key tick failed: " + t.getMessage());
+            }
+            try {
                 look();
             } catch (Throwable t) {
                 Log.w(TAG, "Guard tick failed: " + t.getMessage());

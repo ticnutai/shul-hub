@@ -108,6 +108,13 @@ final class BoxShell {
         + "svc wifi enable; "
         + "cmd hdmi_control cec_setting set power_control_mode none >/dev/null 2>&1; "
         + "cmd hdmi_control cec_setting set power_state_change_on_active_source_lost none >/dev/null 2>&1; "
+        // No power saving of any kind (10.12.2026): battery saver, the system's deep sleep (doze), and every limit on
+        // the board in the background.
+        + "settings put global low_power 0; "
+        + "dumpsys deviceidle disable >/dev/null 2>&1; "
+        + "dumpsys deviceidle whitelist +com.ticnutai.bsr3synagogue.tv >/dev/null 2>&1; "
+        + "am set-standby-bucket com.ticnutai.bsr3synagogue.tv active >/dev/null 2>&1; "
+        + "cmd appops set com.ticnutai.bsr3synagogue.tv RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1; "
         // The system's own record of the screen and the apps in front, readable by the app from now on
         // without the command line (BoxEvidence.usage): the one grant an app cannot give itself.
         + "appops set com.ticnutai.bsr3synagogue.tv GET_USAGE_STATS allow >/dev/null 2>&1; "

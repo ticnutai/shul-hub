@@ -83,6 +83,7 @@ export function TvDevicesPanel() {
     <div className="space-y-5">
       <PairCard />
       <RemotePinCard />
+      <WifiRescueCard />
 
       {devices.isLoading && <p className="text-center text-muted-foreground">טוען מסכים…</p>}
       {devices.error && <p className="text-center text-destructive">טעינת רשימת המסכים נכשלה.</p>}
@@ -184,6 +185,110 @@ function RemotePinCard() {
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+type KeptWifi = { ssid: string; has_password: boolean; updated_at: string };
+
+/**
+ * The synagogue's Wi-Fi, kept for its boxes (tv_set_wifi): each box gets it with its beat and, should it
+ * lose its saved network, adds it back by itself (the app's NetRescue, 1.57+). The password is never
+ * shown again here - only the boxes read it.
+ */
+function WifiRescueCard() {
+  const community = useCommunityId();
+  const [ssid, setSsid] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const list = useQuery({
+    queryKey: ["tv_wifi_list", community],
+    enabled: Boolean(community),
+    queryFn: async () => {
+      const { data, error } = await tvDb.rpc("tv_wifi_list", { p_community: community });
+      if (error) throw error;
+      return (data ?? []) as KeptWifi[];
+    },
+  });
+  const name = ssid.trim();
+  const passwordOk = password === "" || (password.length >= 8 && password.length <= 63);
+  const save = async () => {
+    setBusy(true);
+    const { error } = await tvDb.rpc("tv_set_wifi", { p_community: community, p_ssid: name, p_password: password });
+    setBusy(false);
+    if (error) {
+      return toast.error(
+        /too many/.test(error.message) ? "אפשר לשמור עד 5 רשתות" : /password/.test(error.message) ? "הסיסמה צריכה להיות בין 8 ל-63 תווים" : "שמירת הרשת נכשלה",
+      );
+    }
+    setSsid("");
+    setPassword("");
+    await list.refetch();
+    toast.success(`הרשת "${name}" נשמרה. המסכים יקבלו אותה בדקות הקרובות.`);
+  };
+  const remove = async (net: string) => {
+    const ok = await confirmAction({
+      title: `להסיר את הרשת "${net}" מהגיבוי?`,
+      description: "המסכים לא יחזירו אותה יותר לבד אם יאבדו אותה. החיבור הנוכחי שלהם לא משתנה.",
+      confirmLabel: "הסרה",
+    });
+    if (!ok) return;
+    const { error } = await tvDb.rpc("tv_delete_wifi", { p_community: community, p_ssid: net });
+    if (error) return toast.error("ההסרה נכשלה");
+    await list.refetch();
+  };
+  const kept = list.data ?? [];
+  return (
+    <div className="space-y-2 rounded-xl border p-4" data-testid="wifi-rescue">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">הרשת האלחוטית של בית הכנסת</span>
+        <Badge variant={kept.length ? "default" : "secondary"}>{kept.length ? "שמורה לגיבוי" : "לא שמורה"}</Badge>
+      </div>
+      <Hint>
+        שומרים כאן פעם אחת את שם הרשת והסיסמה. כל מסך מקבל אותם ושומר עותק אצלו, ואם הוא יאבד את הרשת הוא יתחבר אליה שוב לבד - בלי
+        שלט ובלי שמישהו יגיע. אחרי השמירה הסיסמה לא מוצגת כאן שוב.
+      </Hint>
+      {kept.length > 0 && (
+        <ul className="space-y-1">
+          {kept.map((w) => (
+            <li key={w.ssid} className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-medium" dir="auto">
+                {w.ssid}
+              </span>
+              <span className="text-muted-foreground">{w.has_password ? "עם סיסמה" : "רשת פתוחה"}</span>
+              <Button type="button" size="sm" variant="ghost" onClick={() => void remove(w.ssid)}>
+                הסרה
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          className="w-48"
+          dir="auto"
+          placeholder="שם הרשת"
+          aria-label="שם הרשת"
+          value={ssid}
+          maxLength={32}
+          onChange={(e) => setSsid(e.target.value)}
+        />
+        <Input
+          className="w-48"
+          dir="ltr"
+          type="password"
+          autoComplete="new-password"
+          placeholder="סיסמה"
+          aria-label="סיסמת הרשת"
+          value={password}
+          maxLength={63}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <Button type="button" size="sm" disabled={!name || !passwordOk || busy || !community} onClick={() => void save()}>
+          שמירת הרשת
+        </Button>
+      </div>
+      {!passwordOk && <p className="text-sm text-destructive">הסיסמה צריכה להיות לפחות 8 תווים (או ריקה, לרשת פתוחה).</p>}
     </div>
   );
 }

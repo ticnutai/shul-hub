@@ -19,7 +19,7 @@ vi.mock("./device", () => ({
   setDeviceCommunity: (...a: unknown[]) => setDeviceCommunity(...a),
 }));
 
-const { ScreenMenu } = await import("./ScreenMenu");
+const { ScreenMenu, OFFLINE_CODE } = await import("./ScreenMenu");
 
 const MAIN = { id: "c9a6", slug: "main", name: "בית הכנסת אושר של יהודי", active: true };
 const TORAH = { id: "4433", slug: "torah-veahavata", name: "תורה ואהבתה", active: false };
@@ -138,6 +138,45 @@ describe("the synagogue menu on the screen", () => {
     press("Enter");
     expect(props.onWear).not.toHaveBeenCalled();
     expect(props.onClose).toHaveBeenCalled();
+  });
+
+  it("asks for the box's own six-digit code when the server cannot be reached, and checks it on the screen", async () => {
+    const unlock = vi.fn(() => Promise.reject(new Error("offline")));
+    show({ unlock });
+    const pin = await screen.findByTestId("screen-menu-pin");
+    expect(pin.children).toHaveLength(6);
+    expect(screen.getByText("אין אינטרנט · קוד הקופסה")).toBeTruthy();
+    // A wrong code: told, and nothing opens.
+    for (const k of ["1", "2", "3", "4", "5", "6"]) press(k);
+    await screen.findByText("הקוד שגוי");
+    expect(screen.queryByText(MAIN.name)).toBeNull();
+    // The right one, typed with the arrows only (a remote with no digits): 5, 4, 3, 2, 1, 1.
+    for (const n of [5, 4, 3, 2, 1, 1]) {
+      for (let i = 0; i < n; i++) press("ArrowUp");
+      press("Enter");
+    }
+    await screen.findByText(MAIN.name);
+    // Checked here: the server was asked only whether a code is needed.
+    expect(unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it("after the box's code, with no internet at all, the menu answers the arrows (no endless 'loading')", async () => {
+    listCommunities.mockRejectedValue(new Error("offline"));
+    const { props } = show({ unlock: vi.fn(() => Promise.reject(new Error("offline"))) });
+    await screen.findByTestId("screen-menu-pin");
+    for (const k of OFFLINE_CODE.split("")) press(k);
+    expect(await screen.findByText(/רשימת בתי הכנסת לא נטענה/)).toBeTruthy();
+    expect(screen.queryByText("טוען…")).toBeNull();
+    press("ArrowDown");
+    press("Enter");
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
+  it("opens with the box's code typed on a remote with digits, with no internet", async () => {
+    show({ unlock: vi.fn(() => Promise.reject(new Error("offline"))) });
+    await screen.findByTestId("screen-menu-pin");
+    for (const k of OFFLINE_CODE.split("")) press(k);
+    await screen.findByText(MAIN.name);
   });
 
   it("asks for the synagogue's code first, when one is set", async () => {

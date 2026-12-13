@@ -52,6 +52,8 @@ import os from "node:os";
 
 const APP_ID = process.env.TV_APP_ID || "com.ticnutai.bsr3synagogue.tv";
 /** The home screens a TV box comes with, switched off in kiosk mode. */
+// NOT Google TV's setupwraith ("recovery" home): switched off on the Xiaomi box (10.12.2026) it took the box's Wi-Fi
+// with it - the box never joined its network again. The board holds the home role; that is enough.
 const LAUNCHERS = ["com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx", "com.android.tv.launcher"];
 /**
  * What stays usable on a box that shows only the board (kiosk): the board, the
@@ -83,6 +85,13 @@ const NOSLEEP = [
   "settings put secure screensaver_enabled 0",
   // The Wi-Fi kept on beside the cable, for the box to move to when the cable has no internet (the app's NetFailover).
   "svc wifi enable",
+  // No power saving of any kind (the gabbai, 10.12.2026): battery saver off, the system's deep sleep (doze) off,
+  // and the board exempt from every limit on apps in the background.
+  "settings put global low_power 0",
+  "dumpsys deviceidle disable >/dev/null 2>&1 || true",
+  `dumpsys deviceidle whitelist +${process.env.TV_APP_ID || "com.ticnutai.bsr3synagogue.tv"} >/dev/null 2>&1 || true`,
+  `am set-standby-bucket ${process.env.TV_APP_ID || "com.ticnutai.bsr3synagogue.tv"} active >/dev/null 2>&1 || true`,
+  `cmd appops set ${process.env.TV_APP_ID || "com.ticnutai.bsr3synagogue.tv"} RUN_ANY_IN_BACKGROUND allow >/dev/null 2>&1 || true`,
   "cmd hdmi_control cec_setting set power_control_mode none >/dev/null 2>&1 || true",
   "cmd hdmi_control cec_setting set power_state_change_on_active_source_lost none >/dev/null 2>&1 || true",
 ];
