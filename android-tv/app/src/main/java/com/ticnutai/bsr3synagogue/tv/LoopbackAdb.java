@@ -103,14 +103,30 @@ final class LoopbackAdb implements Closeable {
 
     /* -------------------------------------------------------------- key -- */
 
-    private static KeyPair keys(Context c) throws Exception {
+    /**
+     * The app's key, made once and kept.
+     *
+     * A key that cannot be read is made again (13.12.2026): both files were found empty on the emulator - made
+     * moments before it was switched off hard, the files were there and their bytes were not - and every command
+     * failed from then on ("Error parsing public key"), the Wi-Fi rescue too. A power cut at the wrong moment
+     * does the same to a box. The files are now written whole or not at all (a temporary file, synced, then
+     * renamed), and one thread makes them: the guard, the commands and the beat all ask at once at start.
+     * A new key is offered to the box as a first one is - "allow" on its screen once.
+     */
+    private static synchronized KeyPair keys(Context c) throws Exception {
         File priv = new File(c.getFilesDir(), "box-shell.key");
         File pub = new File(c.getFilesDir(), "box-shell.pub");
         KeyFactory factory = KeyFactory.getInstance("RSA");
-        if (priv.exists() && pub.exists()) {
-            return new KeyPair(
-                factory.generatePublic(new X509EncodedKeySpec(read(pub))),
-                factory.generatePrivate(new PKCS8EncodedKeySpec(read(priv))));
+        if (priv.length() > 0 && pub.length() > 0) {
+            try {
+                return new KeyPair(
+                    factory.generatePublic(new X509EncodedKeySpec(read(pub))),
+                    factory.generatePrivate(new PKCS8EncodedKeySpec(read(priv))));
+            } catch (Exception e) {
+                android.util.Log.w("ShulHubTvBoxShell", "The app's key could not be read; a new one is made: " + e);
+            }
+        } else if (priv.exists() || pub.exists()) {
+            android.util.Log.w("ShulHubTvBoxShell", "The app's key was left empty; a new one is made");
         }
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
@@ -128,10 +144,14 @@ final class LoopbackAdb implements Closeable {
         return bytes;
     }
 
+    /** Whole or not at all: written beside, synced to the disk, then put in place. */
     private static void write(File f, byte[] bytes) throws Exception {
-        try (OutputStream s = new FileOutputStream(f)) {
+        File tmp = new File(f.getPath() + ".tmp");
+        try (FileOutputStream s = new FileOutputStream(tmp)) {
             s.write(bytes);
+            s.getFD().sync();
         }
+        if (!tmp.renameTo(f)) throw new Exception("could not put " + f.getName() + " in place");
     }
 
     /** The public key as adbd reads it: the modulus, and two numbers worked out from it, in words from the low end. */
