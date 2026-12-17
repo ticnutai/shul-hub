@@ -10,6 +10,7 @@ import { QuickAddButton } from "./QuickAddButton";
 import { readLogos } from "@community/lib/logos";
 import { useAccount } from "@community/lib/use-account";
 import { HEADER_ICON_BUTTON } from "./headerIconButton";
+import { CommunityPicker } from "./CommunityPicker";
 
 function boundedDimension(value: number | null | undefined, fallback: number, min: number, max: number) {
   return Math.min(max, Math.max(min, Number.isFinite(value) ? Number(value) : fallback));
@@ -73,8 +74,8 @@ export function GlobalAppHeader() {
         >
           ב״ה
         </span>
-        <Link
-          to="/community"
+        {/* The name opens the list of every synagogue, for anyone to move to another (CommunityPicker). */}
+        <CommunityPicker
           className={cn(
             "min-w-0 text-center",
             showKarovimLogo
@@ -102,7 +103,7 @@ export function GlobalAppHeader() {
               <span data-testid="community-site-address" className="block truncate text-xs text-sidebar-foreground/65 sm:text-sm">{settings ? (settings.address ?? "") || " " : " "}</span>
             </>
           )}
-        </Link>
+        </CommunityPicker>
         <div
           data-testid="community-header-actions"
           /* The account, by name, and the bell. The account stood in the
