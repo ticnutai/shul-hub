@@ -37,6 +37,8 @@ interface Panel {
   byPrayer?: boolean;
   /** Where the content begins under the top of the panel (absent: right under the heading) - an ornament painted under the heading. */
   head?: number;
+  /** A board and a frame of its own, where the picture has no panel painted (a plaque in the sky). */
+  plaque?: { board: string; frame: string };
   /** Another content the frame takes turns with, and its heading. */
   turns?: { binding: ElementBinding; name: string };
 }
@@ -338,6 +340,8 @@ const ROOMS: Room[] = [
       { key: 'fast', name: 'זמני הצום', rect: [73.4, 43.8, 22, 45.2], binding: 'fast', shape: 'rectangle', size: 3.4, head: 11.2 },
       { key: 'prayers', name: 'זמני תפילה', rect: [43.4, 43.8, 25, 45.2], binding: 'prayers', shape: 'rectangle', byPrayer: true, size: 3.2, head: 11.2, mark: '#dca63a' },
       { key: 'notices', name: 'הודעות הקהילה', rect: [4.7, 43.8, 33.8, 45.2], binding: 'announcements', shape: 'rectangle', rows: 4, size: 2.8, head: 11.2, align: 'right', mark: '#dca63a', turns: { binding: 'lessons', name: 'שיעורי תורה' } },
+      // The time, on a small plaque in the open sky beside the Temple.
+      { key: 'clock', name: 'שעון חי', rect: [66, 16.6, 15, 9.4], binding: 'clock', shape: 'rounded', bare: true, size: 6, plaque: { board: '#fbf2dfeb', frame: '#c2913a' } },
     ],
     free: [
       { key: 'title', name: 'עשרה בטבת', rect: [32, 0, 36, 10.6], text: 'עשרה בטבת', size: 8.8, font: 'frank', wrap: false },
@@ -496,8 +500,8 @@ function make(r: Room): SavedDesign {
     const [x, y, w, h] = p.rect;
     const size = p.size ?? 2.4;
     containers.push({ id: group, name: p.name, parent: null, ...(p.shape ? { shape: p.shape } : {}) });
-    el(`${p.key}_fill`, 'box', `מילוי ${p.name}`, p.rect, { group, fill: r.board, color: 'transparent', ...(p.shape ? { shape: p.shape } : {}) });
-    el(`${p.key}_frame`, 'frame', `מסגרת ${p.name}`, p.rect, { group, color: r.frame ?? r.accent, ...(p.shape ? { shape: p.shape } : {}) });
+    el(`${p.key}_fill`, 'box', `מילוי ${p.name}`, p.rect, { group, fill: p.plaque?.board ?? r.board, color: 'transparent', ...(p.shape ? { shape: p.shape } : {}) });
+    el(`${p.key}_frame`, 'frame', `מסגרת ${p.name}`, p.rect, { group, color: p.plaque?.frame ?? r.frame ?? r.accent, ...(p.shape ? { shape: p.shape } : {}) });
     // An arch's top is its curve: the words begin under it.
     const top = p.shape === 'arch' ? h * 0.2 : 0;
     if (!p.bare) el(`${p.key}_heading`, 'text', `כותרת ${p.name}`, [x + 1.5, y + top + 1.5, w - 3, 4.5], { group, text: p.name, color: r.accent, fontSize: p.head ? 4.4 : size + 0.8, ...(p.turns ? { alternates: [p.binding, p.turns.binding], alternateTexts: [p.name, p.turns.name], alternateSeconds: 20 } : {}) });

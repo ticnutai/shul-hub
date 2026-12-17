@@ -56,6 +56,8 @@ describe("the kit of the tenth of Tevet", () => {
       ["מנחה ערבית צמוד", ["16:20"]],
     ]);
     expect(box.querySelector("[data-next]")!.textContent).toBe("16:20");
+    // And the time, on its plaque.
+    expect(box.ownerDocument.querySelector('[data-content-binding="clock"]')!.textContent).toBe("12:40");
   });
 
   it("on the evening before, after a Shabbat with no prayers listed, already lists the fast's own", () => {
