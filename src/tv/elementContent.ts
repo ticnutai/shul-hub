@@ -3,7 +3,7 @@ import { prayerLabel } from '@/community/lib/data';
 import type { TvConfig } from './config';
 import { formatTime, ZMAN_DISPLAY_LABELS, ZMAN_DISPLAY_KEYS, type Zmanim } from '@/community/lib/zmanim';
 import { amudYomi, dafYomi, weeklyParasha, seasonalPrayers } from './learning';
-import { dayTitleOn, holyDayEnd } from '@community/lib/specialDays';
+import { dayTitleOn, holyDayEnd, specialZmanim } from '@community/lib/specialDays';
 import { jerusalemWeekday } from '@community/lib/minyan-time';
 import { torahReadingOn } from './torahReading';
 import { hebrewDayAt } from './hebrewDay';
@@ -11,7 +11,14 @@ import { hebrewDayAt } from './hebrewDay';
 /** Each of the prayer's additions whole on its line: a part that breaks into lines breaks only between them ("ותן טל ומטר / לברכה" was one), the dot staying at the end of its line. */
 const keepTogether = (line: string) => line.split(' · ').map((s) => s.replace(/ /g, '\u00a0')).join('\u00a0· ');
 
+export interface PrayerGroup { label: string; times: { time: string; cancelled?: boolean }[] }
 export interface ElementData { now: Date; shabbat?: [string, string][]; shabbatTitle?: string; prayers: [string, string][]; lessons: [string, string][]; title?: string; date?: string; occasion?: string; zmanim?: [string,string][]; zmanKeys?: string[]; hiddenZmanKeys?: string[]; parasha?:string; dafYomi?:string; amudYomi?:string; seasonal?:string; footer?: string; logos?: {url:string;name:string}[]; announcements?: string;
+  /** The prayers, a line for each with all its times (a part's `byPrayer`). */
+  prayerGroups?: PrayerGroup[];
+  /** The fast's start and end, on a fast and on the evening before it; its times as the gabbai wrote them on the occasion, where he did. */
+  fast?: PrayerGroup[];
+  /** Whether there is a notice now: a frame that takes turns passes over the notices when there is none. */
+  hasNotices?: boolean;
   /** The pictures uploaded to the occasions on now (their own, not the built-in styles): a gallery page's (occasionPictures). */
   occasionPictures?: string[];
   /** The synagogue's signature (signature.ts), for the rabbi's card set into a page (rabbiCard). */
@@ -22,6 +29,20 @@ export interface ElementData { now: Date; shabbat?: [string, string][]; shabbatT
   turnSeconds?: number | null;
   /** This Shabbat's start and end, each on its own line (a plaque of its own in a Shabbat kit). */
   shabbatIn?: string; shabbatOut?: string }
+/**
+ * When the fast of `day` begins and ends. A time the gabbai wrote on the
+ * occasion ("סיום הצום 16:53", from the synagogue's own notice) stands in
+ * place of the worked out one, with his words.
+ */
+export function fastTimes(day: Date, z: Zmanim, items: { kind: string; label: string; value: string }[] = []): PrayerGroup[] {
+  const special = specialZmanim(day, z);
+  const written = (re: RegExp) => items.find((i) => i.kind === 'time' && re.test(i.label));
+  return ([['fast_start', 'תחילת הצום', /תחילת|כניסת/], ['fast_end', 'סיום הצום', /סיום|סוף|פתיחת|צאת/]] as const).flatMap(([key, label, re]) => {
+    const own = written(re);
+    const time = own?.value ?? formatTime(special.find((s) => s.key === key)?.time ?? null);
+    return own || special.some((s) => s.key === key && s.time) ? [{ label: own?.label || label, times: [{ time }] }] : [];
+  });
+}
 /**
  * This Shabbat - today's on Shabbat, else the coming one: its start (Friday's
  * candle lighting), its end, the last time for the Shema, the parasha and the
@@ -51,11 +72,15 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
   const flat = (s: BoardSlide[]): BoardSlide[] => s.flatMap(x => x.kind === 'composed' ? flat(x.parts.flatMap(p => p.slide ? [p.slide] : [])) : x.kind === 'occasion' && x.content ? [x, ...x.content] : [x]);
   const seen = new Set<string>();
   const prayers: [string, string][] = [], lessons: [string, string][] = [];
+  const groups = new Map<string, { label: string; only: string; times: PrayerGroup['times'] }>();
   for (const s of flat(slides)) {
     if (s.kind === 'prayer' && s.isToday !== false) for (const r of s.rows) {
       if(context?.config.hidden.includes(`minyan:${r.minyan.id}`)) continue;
       if (seen.has(r.minyan.id)) continue; seen.add(r.minyan.id);
       prayers.push([[r.minyan.label || prayerLabel(s.subcategories, r.minyan.prayer), r.note].filter(Boolean).join(' · '), r.cancelled ? 'בוטל' : r.time]);
+      const group = groups.get(r.minyan.prayer) ?? { label: prayerLabel(s.subcategories, r.minyan.prayer), only: r.minyan.label, times: [] };
+      group.times.push({ time: r.time, ...(r.cancelled ? { cancelled: true } : {}) });
+      groups.set(r.minyan.prayer, group);
     }
     if (s.kind === 'shiurim') for (const r of s.items) {
       if (seen.has(`lesson:${r.id}`)) continue; seen.add(`lesson:${r.id}`);
@@ -69,7 +94,10 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
   const day=context?hebrewDayAt(now,context.zmanim,context.endMinutes??config?.shabbat.endMinutesAfterSunset):null;
   // The occasions' own pictures - uploaded, so https; "art:"/"style:" are the card's built-in drawings.
   const occasionPictures = [...new Set(flat(slides).flatMap((x) => (x.kind === 'occasion' ? [x.page.main, ...x.page.with].flatMap((a) => a.occasion.pictures) : [])).filter((p) => p.startsWith('https://')))];
-  return { now, prayers, lessons, occasionPictures,
+  const occasionItems = flat(slides).flatMap((x) => (x.kind === 'occasion' ? [x.page.main, ...x.page.with].flatMap((a) => a.occasion.items) : []));
+  return { now, prayers, lessons, occasionPictures, hasNotices: notices.length > 0,
+    // A prayer said once goes by its own name ("מנחה ערבית צמוד"), the rest by the prayer's.
+    prayerGroups: [...groups.values()].map((g) => ({ label: (g.times.length === 1 && g.only) || g.label, times: g.times })),
     ...(context ? { title:config?.texts['header.title']??context.name,
       date:`${day!.hebrew} · ${day!.weekday}`,
       // The day's special days in a line - Rosh Chodesh with its month and, on two days, which: "ראש חודש חשון · היום הראשון".
@@ -78,6 +106,7 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
       zmanim:keys.map(k=>[config?.texts[`zman.${k}`]??ZMAN_DISPLAY_LABELS[k],formatTime(context.zmanim[k])] as [string,string]),
       zmanKeys:[...keys],hiddenZmanKeys:keys.filter(k=>config?.hidden.includes(`zman.${k}`)),
       parasha:day!.parasha??undefined,dafYomi:`דף יומי: ${dafYomi(now)?.label??'—'}`,amudYomi:`עמוד יומי: ${amudYomi(now).label}`,seasonal:keepTogether(seasonalPrayers(day!.prayerDate).text),
+      fast: fastTimes(day!.occasionDate, context.zmanimOn?.(day!.occasionDate) ?? context.zmanim, occasionItems),
       footer:[day!.parasha,`דף יומי: ${dafYomi(now)?.label??''}`,`עמוד יומי: ${amudYomi(now).label}`,seasonalPrayers(day!.prayerDate).text].filter(Boolean).join('   ·   '),
       logos:config?.logos.map(l=>({url:l.urlDark||l.url,name:l.name})),
       signature:config?.signature,

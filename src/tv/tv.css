@@ -4601,7 +4601,12 @@
   height: 7.2cqh;
   width: auto;
   filter: drop-shadow(0 0.3cqh 0.6cqh rgba(0, 0, 0, 0.55));
-}.tv-signature-card {
+}
+/* On a light page - marble, parchment - the gold letters are drawn round with a dark edge, as בס״ד is. */
+.tv-signature-corner.is-light .tv-signature-logo {
+  filter: drop-shadow(0 0 0.1cqh rgba(34, 18, 6, 1)) drop-shadow(0 0 0.1cqh rgba(34, 18, 6, 0.9)) drop-shadow(0 0.2cqh 0.5cqh rgba(0, 0, 0, 0.6));
+}
+.tv-signature-card {
   position: absolute;
   bottom: 1cqh;
   display: flex;

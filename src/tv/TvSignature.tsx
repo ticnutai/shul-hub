@@ -28,7 +28,7 @@ export function TvSignature({ signature: s, cardInPage = false, strip = false, b
     <div className="tv-signature" data-testid="tv-signature">
       {foot}
       {(s.bsd || s.logo) && (
-        <div className="tv-signature-corner">
+        <div className={`tv-signature-corner${light ? " is-light" : ""}`}>
           {s.bsd && <span className="tv-signature-bsd" data-testid="tv-signature-bsd">בס״ד</span>}
           {s.logo && <img className="tv-signature-logo" data-testid="tv-signature-logo" src={s.logo} alt={SIGNATURE_LOGOS.find((l) => l.url === s.logo)?.name ?? "לוגו"} decoding="async" />}
         </div>

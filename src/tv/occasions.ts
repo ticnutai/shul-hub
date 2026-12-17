@@ -186,6 +186,10 @@ export const SHABBAT_BLESSING = "בּוֹאִי בְשָׁלוֹם עֲטֶרֶ�
  * and gold - not the plain card on the board's own colours. A synagogue that chose another keeps it.
  */
 export const CHANUKAH_DESIGN = "d_room_hanukkahlive";
+/** The tenth of Tevet's: Jerusalem and the Temple, with the fast's times and the prayers (17.12.2026, the gabbai's own picture). */
+export const ASARA_BTEVET_DESIGN = "d_room_asaratevet";
+/** The days with a painted room of their own, worn by a synagogue that chose no other. */
+const DAY_DESIGNS: Record<string, string> = { chanukah: CHANUKAH_DESIGN, asara_btevet: ASARA_BTEVET_DESIGN };
 
 /** The festivals kept from candle lighting to nightfall, like Shabbat. */
 const YOM_TOV = new Set(["rosh_hashana", "yom_kippur", "sukkot", "shmini_atzeret", "pesach", "shvii_shel_pesach", "shavuot"]);
@@ -237,7 +241,7 @@ function builtinDefault(def: SpecialDayDef | null): Occasion {
     items: [],
     pictures: eventSlides(undefined, stylesFor(def)).map((s) => ("image" in s ? s.image : `style:${s.variant}`)),
     pictureSeconds: 30,
-    design: def.key === "chanukah" ? CHANUKAH_DESIGN : null,
+    design: DAY_DESIGNS[def.key] ?? null,
     designOn: "screen",
     screen: null,
   };
@@ -342,9 +346,9 @@ export function fromLegacy(c: TvConfig): Occasion[] {
       seconds: festivalAlone?.seconds || c.eventEverySeconds,
       elements: c.eventDetail === "short" ? SHORT : FULL,
       pictures: eventSlides(images, stylesFor(def), c.eventStyles[key]).map((s) => ("image" in s ? s.image : `style:${s.variant}`)),
-      ...(key === "chanukah" && !designFor("festival")
-        ? // No look of its own for the festivals: Chanukah's painted room, on its own screen.
-          { design: CHANUKAH_DESIGN, designOn: "screen" as const }
+      ...(DAY_DESIGNS[key] && !designFor("festival")
+        ? // No look of its own for the festivals: the day's painted room, on its own screen.
+          { design: DAY_DESIGNS[key], designOn: "screen" as const }
         : {
             design: key === "rosh_chodesh" ? designFor("roshChodesh") : def.group === "national" ? null : designFor("festival"),
             designOn: "board" as const,

@@ -30,7 +30,15 @@ interface Panel {
   /** Its words break into lines (a one-line content, such as the prayer's additions). */
   wrap?: boolean;
   /** Its rows in the middle, each name beside its time (elementData's compact rows). */
-  align?: 'center';
+  align?: 'center' | 'right';
+  /** "הבא בתור" in a colour of its own, where the ink's would be a stain on the parchment. */
+  mark?: string;
+  /** The prayers a line for each, with all its times. */
+  byPrayer?: boolean;
+  /** Where the content begins under the top of the panel (absent: right under the heading) - an ornament painted under the heading. */
+  head?: number;
+  /** Another content the frame takes turns with, and its heading. */
+  turns?: { binding: ElementBinding; name: string };
 }
 interface Free {
   key: string;
@@ -315,6 +323,28 @@ const ROOMS: Room[] = [
       { key: 'out', name: 'צאת השבת', rect: [4.4, 86.8, 26.6, 8], binding: 'shabbatOut', size: 2.8 },
     ],
   },
+  {
+    /*
+     * The fast of the tenth of Tevet (17.12.2026, after the gabbai's own
+     * picture): Jerusalem and the Temple at dusk under a marble arch, and
+     * three panels of parchment between gilded columns - when the fast begins
+     * and ends, the prayers a line for each with all their times, and the
+     * community's notices (the shiurim while there are none). Under each
+     * heading a gold branch is painted: the content begins below it.
+     */
+    id: 'asaratevet', name: 'עשרה בטבת — ירושלים והמקדש', picture: '/new-shul-assets/room-asara-btevet.webp', theme: 'stone',
+    ink: '#35160a', accent: '#35160a', board: 'transparent', frame: 'transparent', heavy: true,
+    panels: [
+      { key: 'fast', name: 'זמני הצום', rect: [73.4, 43.8, 22, 45.2], binding: 'fast', shape: 'rectangle', size: 3.4, head: 11.2 },
+      { key: 'prayers', name: 'זמני תפילה', rect: [43.4, 43.8, 25, 45.2], binding: 'prayers', shape: 'rectangle', byPrayer: true, size: 3.2, head: 11.2, mark: '#dca63a' },
+      { key: 'notices', name: 'הודעות הקהילה', rect: [4.7, 43.8, 33.8, 45.2], binding: 'announcements', shape: 'rectangle', rows: 4, size: 2.8, head: 11.2, align: 'right', mark: '#dca63a', turns: { binding: 'lessons', name: 'שיעורי תורה' } },
+    ],
+    free: [
+      { key: 'title', name: 'עשרה בטבת', rect: [32, 0, 36, 10.6], text: 'עשרה בטבת', size: 8.8, font: 'frank', wrap: false },
+      { key: 'subtitle', name: 'יום צום ותפילה', rect: [40.4, 9.6, 19.2, 4], text: 'יום צום ותפילה', size: 3.3, font: 'frank', wrap: false },
+      { key: 'walls', name: 'על חומותיך ירושלים', rect: [36.6, 92, 25.8, 6.4], text: 'על חומותיך ירושלים', size: 4.4, font: 'frank', wrap: false },
+    ],
+  },
   /*
    * Chanukah: four rooms in one family - velvet or stone, three arches of
    * parchment and the menorah lit before them (painted for the board,
@@ -470,11 +500,14 @@ function make(r: Room): SavedDesign {
     el(`${p.key}_frame`, 'frame', `מסגרת ${p.name}`, p.rect, { group, color: r.frame ?? r.accent, ...(p.shape ? { shape: p.shape } : {}) });
     // An arch's top is its curve: the words begin under it.
     const top = p.shape === 'arch' ? h * 0.2 : 0;
-    if (!p.bare) el(`${p.key}_heading`, 'text', `כותרת ${p.name}`, [x + 1.5, y + top + 1.5, w - 3, 4.5], { group, text: p.name, color: r.accent, fontSize: size + 0.8 });
-    const head = p.bare ? 1 : top + 6.5;
+    if (!p.bare) el(`${p.key}_heading`, 'text', `כותרת ${p.name}`, [x + 1.5, y + top + 1.5, w - 3, 4.5], { group, text: p.name, color: r.accent, fontSize: p.head ? 4.4 : size + 0.8, ...(p.turns ? { alternates: [p.binding, p.turns.binding], alternateTexts: [p.name, p.turns.name], alternateSeconds: 20 } : {}) });
+    const head = p.head ?? (p.bare ? 1 : top + 6.5);
     el(`${p.key}_content`, 'text', `תוכן ${p.name}`, [x + 1.8, y + head, w - 3.6, h - head - 1.5], {
       group, binding: p.binding, text: '', fontSize: size,
       ...(p.rows ? { rowsPerPage: p.rows } : {}),
+      ...(p.byPrayer ? { byPrayer: true } : {}),
+      ...(p.mark ? { nextMark: { shape: 'fill', color: p.mark, alpha: 0.5 } } : {}),
+      ...(p.turns ? { alternates: [p.turns.binding], alternateSeconds: 20 } : {}),
       ...(p.binding === 'zmanim' ? { zmanKeys: [...ZMAN_DISPLAY_KEYS] } : {}),
       ...(p.wrap ? { wrap: true } : {}),
       ...(p.align ? { align: p.align } : {}),

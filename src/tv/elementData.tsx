@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AutoScroll } from './AutoScroll';
 import { OverflowContext } from './overflowContext';
-import { textLook, turnOf, wraps, type BoardElement, type ElementScroll } from './elements';
+import { textLook, turnOf, wraps, type BoardElement, type ElementBinding, type ElementScroll } from './elements';
 import {useDeadlines, DeadlineCard} from './DeadlineContext';
 import { lineFloor, useFitLine } from './useFitLine';
 import { useFitText } from './useFitText';
@@ -15,14 +15,14 @@ import { useHebrewDay } from './hebrewDay';
 import { chanukahCandles, chanukahNightName, litCandles } from './chanukiah';
 import { RabbiCard } from './TvSignature';
 
-import type { ElementData } from './elementContent';
+import type { ElementData, PrayerGroup } from './elementContent';
 export type { ElementData } from './elementContent';
 const Context = createContext<ElementData | undefined>(undefined);
 export const ElementDataProvider = Context.Provider;
 export function BoundElement({ element }: { element: BoardElement }) {
   const data = useContext(Context);
   // A frame that takes turns shows the content whose turn it is.
-  const turns = element.binding && element.alternates?.length ? [element.binding, ...element.alternates] : null;
+  const turns = element.binding && element.alternates?.length ? turnsNow([element.binding, ...element.alternates], data).map((t) => t.binding) : null;
   const e = turns && data ? { ...element, binding: turns[turnOf(turns.length, data.turnSeconds ?? element.alternateSeconds, data.now)] } : element;
   // The board's one beat, for what turns inside this content (its list's pages, its notices): once for each
   // round of the frame's turns. On the same beat as the turns, the prayers came back always on their first
@@ -38,10 +38,12 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const look = textLook(e);
   const style: CSSProperties = { width: '100%', height: '100%', fontSize: `${e.fontSize}cqh`, ...look };
   if (!data) {
-    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד',chanukiah:'נרות החנוכייה',rabbiCard:'כרטיס הרב',shabbatIn:'כניסת השבת',shabbatOut:'צאת השבת',chanukahNight:'נר רביעי'};
+    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד',chanukiah:'נרות החנוכייה',rabbiCard:'כרטיס הרב',shabbatIn:'כניסת השבת',shabbatOut:'צאת השבת',chanukahNight:'נר רביעי',fast:'זמני הצום'};
     return <div style={{ ...style, display: 'grid', placeItems: 'center' }}>{e.binding ? labels[e.binding] : e.text}</div>;
   }
   if(e.binding==='prayers' && countdown?.stage==='panel') return <DeadlineCard alert={countdown}/>;
+  if (e.binding === 'fast') return <TimeLines lines={data.fast ?? []} e={e} empty="אין צום היום" />;
+  if (e.binding === 'prayers' && e.byPrayer) return <TimeLines lines={data.prayerGroups ?? []} e={e} empty="לא הוגדרו תפילות להיום" />;
   if(e.binding==='logos') return <div data-content-binding="logos" style={{...style,display:'flex',justifyContent:'center',gap:'1cqw'}}>{data.logos?.map(l=><img key={l.url} src={l.url} alt={l.name} style={{maxWidth:'100%',height:'100%',objectFit:'contain'}} />)}</div>;
   // One line that shrinks to fit (a name, a date, the parasha); paragraphs wrap.
   // Made smaller to fit, or broken into lines at its own size: the part's "גלישת שורות" (wraps()).
@@ -121,6 +123,55 @@ export function BoundElement({ element }: { element: BoardElement }) {
     {!rows.length && <span style={{ margin: 'auto', fontSize: '.65em' }}>{e.binding==='zmanim'?'לא נבחרו זמני יום':`לא הוגדרו ${e.binding === 'prayers' ? 'תפילות להיום' : 'שיעורים להיום'}`}</span>}
   </FitList>;
   return scrolling ? <Scrolling mode={e.scroll!}>{list}</Scrolling> : list;
+}
+
+/**
+ * What a frame that takes turns has to show now, each with its place among
+ * the turns as written: the notices are passed over while there are none, so
+ * their frame holds its other content rather than "אין הודעות כרגע" half the
+ * time. Its heading goes by the same list, so the two never part.
+ */
+function turnsNow(bindings: ElementBinding[], data: ElementData | undefined) {
+  const all = bindings.map((binding, at) => ({ binding, at }));
+  const full = all.filter((t) => t.binding !== 'announcements' || data?.hasNotices !== false);
+  return full.length ? full : all.slice(0, 1);
+}
+
+/**
+ * Names with all their times beside them, a fine line between one and the
+ * next - the prayers a line for each, a fast's start and end - all together,
+ * made smaller to fit. The earliest time not yet over is marked as the part
+ * says ("הבא בתור"); what is over is faded unless the board keeps it.
+ */
+function TimeLines({ lines, e, empty }: { lines: PrayerGroup[]; e: BoardElement; empty: string }) {
+  const data = useContext(Context)!;
+  const ref = useFitText<HTMLDivElement>(`${JSON.stringify(lines)}|${e.fontSize}|${e.font}|${e.weight}`);
+  const nowMin = jerusalemMinutes(data.now);
+  const mark = e.nextMark ?? DEFAULT_NEXT_MARK;
+  const flat = lines.flatMap((l) => l.times.map((t) => (t.cancelled ? '' : t.time)));
+  const next = mark.shape === 'none' || e.binding !== 'prayers' ? -1 : nextRow(flat, nowMin);
+  const dim = !data.keepPast && e.binding === 'prayers' && fadesPast(mark);
+  let at = -1;
+  return (
+    <div ref={ref} data-content-binding={e.binding} data-by-line dir="rtl" style={{ width: '100%', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', lineHeight: 1.25, ...textLook(e), fontSize: `calc(${e.fontSize}cqh * var(--fit, 1))` }}>
+      {lines.map((l, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.8em', padding: '0.3em 0', ...(i ? { borderTop: `0.14cqh solid ${tint(e.color, 0.35)}` } : {}) }}>
+          <span style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{l.label}</span>
+          {/* In columns against the far edge, as many as the frame has room for: the times of one prayer stand under those of another. */}
+          <span style={{ flex: '1 1 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, 3.2em)', justifyContent: 'end', justifyItems: 'center', minWidth: 0 }}>
+            {l.times.map((t, k) => {
+              at += 1;
+              const isNext = at === next;
+              return (
+                <b key={k} dir="ltr" data-next={isNext || undefined} style={{ padding: '0 0.2em', borderRadius: '0.25em', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', ...(t.cancelled ? { textDecoration: 'line-through', opacity: 0.55 } : isNext ? { background: tint(markColour(mark, e.color), markAlpha(mark)), ...(mark.shape === 'fill' ? {} : { color: inkOn(markColour(mark, e.color)) }) } : dim && rowPast(t.time, nowMin) ? { opacity: pastOpacity(mark) } : {}) }}>{t.time}</b>
+              );
+            })}
+          </span>
+        </div>
+      ))}
+      {!lines.length && <span style={{ margin: 'auto', fontSize: '.65em' }}>{empty}</span>}
+    </div>
+  );
 }
 
 /**
@@ -434,7 +485,10 @@ function FitLabel({ text, grow = true }: { text: string; grow?: boolean }) {
  */
 export function PlainText({ e }: { e: BoardElement }) {
   const data = useContext(Context);
-  const text = e.alternateTexts ? e.alternateTexts[data ? turnOf(e.alternateTexts.length, data.turnSeconds ?? e.alternateSeconds, data.now) : 0] : e.text;
+  const words = e.alternateTexts;
+  // A heading that knows its frame's contents passes over an empty one with them.
+  const shown = words && (e.alternates?.length === words.length ? turnsNow(e.alternates, data).map((t) => words[t.at]) : words);
+  const text = shown ? shown[data ? turnOf(shown.length, data.turnSeconds ?? e.alternateSeconds, data.now) : 0] : e.text;
   return wraps(e) ? <WrapText text={text} e={e} lineHeight={1.25} /> : <FitLine text={text} e={e} />;
 }
 
