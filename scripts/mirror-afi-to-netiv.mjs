@@ -34,9 +34,23 @@ const afiOn = (date, kind) => {
 };
 const kindOf = (o) => (o.window === "holy" ? "shabbat" : /אסתר/.test(o.name) ? "cal:taanit_esther" : /טבת/.test(o.name) ? "cal:asara_btevet" : null);
 const mine = netiv.occasions.filter(dated).map((o) => ({ ...o, design: afiOn(o.when.date, kindOf(o)) ?? o.design }));
+/**
+ * What נתיב מאיר shows otherwise than Afi, by the user's word - kept on every copy:
+ *   17.12.2026: no "עמוד יומי" (Afi keeps it) - the daf yomi alone where the two take turns.
+ */
+const NO_AMUD = (e) => {
+  if (e.binding === "amudYomi") return null;
+  if (!e.alternates?.includes("amudYomi")) return e;
+  const alternates = e.alternates.filter((b) => b !== "amudYomi");
+  const { alternates: _a, alternateSeconds: _s, ...rest } = e;
+  return alternates.length ? { ...rest, alternates, alternateSeconds: e.alternateSeconds } : rest;
+};
+const tweak = (els = []) => els.map(NO_AMUD).filter(Boolean);
 const next = {
   ...afi,
   ...Object.fromEntries(OWN.map((k) => [k, netiv[k]])),
+  elements: tweak(afi.elements),
+  designs: (afi.designs ?? []).map((d) => (d.values?.elements ? { ...d, values: { ...d.values, elements: tweak(d.values.elements) } } : d)),
   occasions: [...mine, ...afi.occasions.filter((o) => !dated(o))],
 };
 
