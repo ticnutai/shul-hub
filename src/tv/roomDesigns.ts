@@ -333,17 +333,20 @@ const ROOMS: Room[] = [
   {
     /*
      * Shabbat by day (17.12.2026, the gabbai's own picture): Jerusalem and the
-     * Temple under a blue sky, seen through three gilded windows - Shabbat's
-     * start and end, the prayers a line for each, and the notices - each with
-     * its heading on an olive-green ribbon. A window with nothing to say shows
-     * something of the day instead: the Shema, the parasha and the haftarah.
+     * Temple under a blue sky, seen through three gilded windows - the
+     * prayers a line for each, the day's zmanim, and "בואי בשלום" with
+     * Shabbat's start and end - each with its heading on an olive-green
+     * ribbon. With no prayers of its own the right window shows something of
+     * the day instead: the Shema, the parasha and the haftarah.
      */
     id: 'shabbatsky', name: 'שבת — ירושלים תחת השמיים', picture: '/new-shul-assets/room-shabbat-sky.webp', theme: 'stone',
     ink: '#1f2a0d', accent: '#1f2a0d', board: 'transparent', frame: 'transparent', heavy: true,
     panels: [
-      { key: 'times', name: 'זמני השבת', rect: [71.6, 21.7, 26, 36.5], binding: 'shabbatTimes', shape: 'rectangle', size: 3.9, head: 9, heading: { color: '#f8ebc8', size: 4 } },
-      { key: 'prayers', name: 'זמני תפילה', rect: [32.2, 21.7, 35.4, 41], binding: 'prayers', shape: 'rectangle', byPrayer: true, size: 3.5, head: 9, mark: '#e0a93c', heading: { color: '#f8ebc8', size: 4 }, instead: [{ binding: 'shabbatDay', name: 'שבת קודש' }] },
-      { key: 'notices', name: 'הודעות הקהילה', rect: [2.2, 21.7, 26, 31], binding: 'announcements', shape: 'rectangle', rows: 3, size: 2.9, head: 9, mark: '#e0a93c', heading: { color: '#f8ebc8', size: 3.8 }, instead: [{ binding: 'lessons', name: 'שיעורי תורה' }, { binding: 'occasionText', name: 'לכבוד השבת' }] },
+      // The gabbai (17.12.2026): the prayers on the right, the day's zmanim in the middle, and on the left "בואי בשלום" with Shabbat's start and end under it.
+      { key: 'prayers', name: 'זמני תפילה', rect: [71.6, 21.7, 26, 41], binding: 'prayers', shape: 'rectangle', byPrayer: true, size: 3.4, head: 9, mark: '#e0a93c', heading: { color: '#f8ebc8', size: 4 }, instead: [{ binding: 'shabbatDay', name: 'שבת קודש' }] },
+      { key: 'zmanim', name: 'זמני היום', rect: [32.2, 21.7, 35.4, 41], binding: 'zmanim', shape: 'rectangle', rows: 6, size: 2.6, head: 9, mark: '#e0a93c', heading: { color: '#f8ebc8', size: 4 } },
+      { key: 'honour', name: 'לכבוד השבת', rect: [2.2, 21.7, 26, 17.5], binding: 'occasionText', shape: 'rectangle', size: 2.9, head: 9, heading: { color: '#f8ebc8', size: 3.8 } },
+      { key: 'times', name: 'זמני השבת', rect: [2.2, 39.6, 26, 13.4], binding: 'shabbatTimes', shape: 'rectangle', bare: true, size: 3.4 },
     ],
     free: [
       // The synagogue's name at the top, Shabbat's greeting under it, and the parasha read this Shabbat at the foot (the gabbai, 17.12.2026).

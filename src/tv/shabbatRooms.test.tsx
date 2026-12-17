@@ -64,9 +64,16 @@ describe("the Shabbat rooms", () => {
     const own = [minyan("1", "friday", "shacharit", "שחרית יום שישי", "08:30:00")];
     expect(box(draw(IDS[0], data(own), friday), "shabbatDay")).not.toBeNull();
     cleanup();
-    const eve = box(draw(IDS[0], data([...own, minyan("2", "friday", "arvit", "קבלת שבת", "16:50:00")]), friday), "prayers")!;
+    const tonight = [...own, minyan("2", "friday", "arvit", "קבלת שבת", "17:30:00")];
+    const eve = box(draw(IDS[0], data(tonight), new Date("2026-12-18T17:00:00+02:00")), "prayers")!;
     expect(eve.textContent).toContain("קבלת שבת");
     expect(eve.textContent).not.toContain("08:30");
+    cleanup();
+    // Later that night what was tonight's is over, and Shabbat morning's own are listed - not over, the first of them next (17.12.2026).
+    const night = box(draw(IDS[0], data([...tonight, minyan("3", "shabbat", "shacharit", "שחרית שבת", "09:00:00")]), friday), "prayers")!;
+    expect(night.textContent).toContain("שחרית שבת");
+    expect(night.textContent).not.toContain("קבלת שבת");
+    expect(night.querySelector("[data-next]")?.textContent).toBe("09:00");
   });
 
   it("on Shabbat no telephone and no code to call it, and the synagogue's name over Shabbat's greeting", () => {
@@ -101,7 +108,8 @@ describe("the Shabbat rooms", () => {
   });
 
   it("notices take their own place when there are any", () => {
-    const c = draw(IDS[0], data([], [{ id: "n", title: "קידוש", body: "אחרי התפילה", expires_at: null }]), shabbat);
+    // The Shabbat sky has none since the gabbai laid it out (17.12.2026): the prayers, the zmanim, "בואי בשלום" and Shabbat's times.
+    const c = draw(IDS[1], data([], [{ id: "n", title: "קידוש", body: "אחרי התפילה", expires_at: null }]), shabbat);
     expect(box(c, "announcements")!.textContent).toContain("קידוש");
     expect(c.textContent).toContain("הודעות הקהילה");
   });

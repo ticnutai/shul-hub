@@ -4,17 +4,19 @@ import type { TvConfig } from './config';
 import { formatTime, ZMAN_DISPLAY_LABELS, ZMAN_DISPLAY_KEYS, type Zmanim } from '@/community/lib/zmanim';
 import { amudYomi, dafYomi, weeklyParasha, seasonalPrayers } from './learning';
 import { dayTitleOn, holyDayEnd, specialZmanim } from '@community/lib/specialDays';
-import { jerusalemWeekday } from '@community/lib/minyan-time';
+import { jerusalemDateKey, jerusalemWeekday } from '@community/lib/minyan-time';
 import { torahReadingOn } from './torahReading';
 import { hebrewDayAt } from './hebrewDay';
 
 /** Each of the prayer's additions whole on its line: a part that breaks into lines breaks only between them ("ותן טל ומטר / לברכה" was one), the dot staying at the end of its line. */
 const keepTogether = (line: string) => line.split(' · ').map((s) => s.replace(/ /g, '\u00a0')).join('\u00a0· ');
 
-export interface PrayerGroup { label: string; times: { time: string; cancelled?: boolean }[] }
+export interface PrayerGroup { label: string; times: { time: string; cancelled?: boolean; /** The coming day's (Shabbat morning's on Friday night): not over, and after tonight's. */ tomorrow?: boolean }[] }
 export interface ElementData { now: Date; shabbat?: [string, string][]; shabbatTitle?: string; prayers: [string, string][]; lessons: [string, string][]; title?: string; date?: string; occasion?: string; zmanim?: [string,string][]; zmanKeys?: string[]; hiddenZmanKeys?: string[]; parasha?:string; dafYomi?:string; amudYomi?:string; seasonal?:string; footer?: string; logos?: {url:string;name:string}[]; announcements?: string;
   /** The prayers, a line for each with all its times (a part's `byPrayer`). */
   prayerGroups?: PrayerGroup[];
+  /** The zmanim listed are tomorrow's (Shabbat's, from candle lighting on Friday): none of them is over yet. */
+  zmanimTomorrow?: boolean;
   /** The fast's start and end, on a fast and on the evening before it; its times as the gabbai wrote them on the occasion, where he did. */
   fast?: PrayerGroup[];
   /** The words the gabbai wrote on the occasions on now (a Shabbat's "בואי בשלום"). */
@@ -90,7 +92,7 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
       const own = rest !== null && /^\s*:?\s*(\d+\s*דק|ב?שקיעה|ב?צאת|לפני|אחרי)/.test(rest) ? name : kind(r.minyan.label || name);
       const key = own === name || !own ? r.minyan.prayer : `${r.minyan.prayer}|${own}`;
       const group = groups.get(key) ?? { label: key === r.minyan.prayer ? name : own, only: r.minyan.label, times: [] };
-      group.times.push({ time: r.time, ...(r.cancelled ? { cancelled: true } : {}) });
+      group.times.push({ time: r.time, ...(r.cancelled ? { cancelled: true } : {}), ...(s.tomorrow ? { tomorrow: true } : {}) });
       groups.set(key, group);
     }
     if (s.kind === 'shiurim') for (const r of s.items) {
@@ -99,7 +101,12 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
     }
   }
   const config=context?.config;
-  const keys=ZMAN_DISPLAY_KEYS;
+  // From candle lighting on Friday the Shabbat room's "זמני היום" are Shabbat's own - its morning, not the evening that is over -
+  // and on Shabbat there is no candle lighting to show (the gabbai, 17.12.2026).
+  const holyEve=flat(slides).find((x)=>x.kind==='occasion'&&x.page.main.occasion.window==='holy'&&jerusalemDateKey(x.page.main.date)>jerusalemDateKey(now));
+  const dayZmanim=holyEve?.kind==='occasion'&&context?.zmanimOn?context.zmanimOn(holyEve.page.main.date):context?.zmanim;
+  const saturday=holyEve!==undefined||new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Jerusalem',weekday:'short'}).format(now)==='Sat';
+  const keys=ZMAN_DISPLAY_KEYS.filter(k=>!(saturday&&k==='candle'));
   const notices=flat(slides).flatMap(s=>s.kind==='announcements'?s.items:[]);
   // The date and the day's name turn at midnight; the parasha when Shabbat is out (hebrewDay.ts).
   const day=context?hebrewDayAt(now,context.zmanim,context.endMinutes??config?.shabbat.endMinutesAfterSunset):null;
@@ -115,8 +122,8 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
       // The day's special days in a line - Rosh Chodesh with its month and, on two days, which: "ראש חודש חשון · היום הראשון".
       // From nightfall the coming day's ("ראש חודש טבת · היום השני" on the evening of 30 Kislev), like the occasions themselves.
       occasion:dayTitleOn(day!.occasionDate),
-      zmanim:keys.map(k=>[config?.texts[`zman.${k}`]??ZMAN_DISPLAY_LABELS[k],formatTime(context.zmanim[k])] as [string,string]),
-      zmanKeys:[...keys],hiddenZmanKeys:keys.filter(k=>config?.hidden.includes(`zman.${k}`)),
+      zmanim:keys.map(k=>[config?.texts[`zman.${k}`]??ZMAN_DISPLAY_LABELS[k],formatTime((dayZmanim??context.zmanim)[k])] as [string,string]),
+      zmanKeys:[...keys],zmanimTomorrow:Boolean(holyEve&&context.zmanimOn),hiddenZmanKeys:keys.filter(k=>config?.hidden.includes(`zman.${k}`)),
       parasha:day!.parasha??undefined,dafYomi:`דף יומי: ${dafYomi(now)?.label??'—'}`,amudYomi:`עמוד יומי: ${amudYomi(now).label}`,seasonal:keepTogether(seasonalPrayers(day!.prayerDate).text),
       fast: fastTimes(day!.occasionDate, context.zmanimOn?.(day!.occasionDate) ?? context.zmanim, occasionItems),
       footer:[day!.parasha,`דף יומי: ${dafYomi(now)?.label??''}`,`עמוד יומי: ${amudYomi(now).label}`,seasonalPrayers(day!.prayerDate).text].filter(Boolean).join('   ·   '),

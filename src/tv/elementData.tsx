@@ -6,7 +6,7 @@ import {useDeadlines, DeadlineCard} from './DeadlineContext';
 import { lineFloor, useFitLine } from './useFitLine';
 import { useFitText } from './useFitText';
 import { useFitList } from './useFitList';
-import { DEFAULT_NEXT_MARK, fadesPast, pastOpacity, inkOn, markAlpha, markColour, nextRow, tint, nextRowStyle, rowPast } from './nextMark';
+import { DEFAULT_NEXT_MARK, fadesPast, pastOpacity, inkOn, markAlpha, markColour, nextRow, tint, nextRowStyle, rowPast, rowMinutes } from './nextMark';
 import { jerusalemMinutes } from './useBoardData';
 import { listPage, useListPaging } from './listPaging';
 import { pictureGroups, type PictureSize } from './pictureGroups';
@@ -110,7 +110,8 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const per = Math.ceil(rows.length / pages);
   // "הבא בתור": the earliest row whose time is not over, marked as the part says; the moment it is over, the one after it.
   const mark = e.nextMark ?? DEFAULT_NEXT_MARK;
-  const nowMin = jerusalemMinutes(data.now);
+  // Tomorrow's zmanim (Shabbat's on Friday night) are all still to come.
+  const nowMin = e.binding === 'zmanim' && data.zmanimTomorrow ? 0 : jerusalemMinutes(data.now);
   const next = mark.shape === 'none' ? -1 : nextRow(rows.map(r => r[1]), nowMin);
   // Held in the editor: the page of "הבא", turned by hand (listPaging.ts).
   const page = scrolling ? 0 : listPage(pages, per, next, data.now, paging, pace ?? e.pageSeconds ?? 15);
@@ -164,8 +165,9 @@ function TimeLines({ lines, e, empty }: { lines: PrayerGroup[]; e: BoardElement;
   const ref = useFitText<HTMLDivElement>(`${JSON.stringify(lines)}|${e.fontSize}|${e.font}|${e.weight}`);
   const nowMin = jerusalemMinutes(data.now);
   const mark = e.nextMark ?? DEFAULT_NEXT_MARK;
-  const flat = lines.flatMap((l) => l.times.map((t) => (t.cancelled ? '' : t.time)));
-  const next = mark.shape === 'none' || e.binding !== 'prayers' ? -1 : nextRow(flat, nowMin);
+  // The coming day's times (Shabbat morning's on Friday night) count from tomorrow: after tonight's, never over.
+  const minutes = lines.flatMap((l) => l.times.map((t) => { const m = t.cancelled ? null : rowMinutes(t.time); return m === null ? null : m + (t.tomorrow ? 1440 : 0); }));
+  const next = mark.shape === 'none' || e.binding !== 'prayers' ? -1 : minutes.reduce<number>((best, m, i) => (m !== null && m >= nowMin && (best < 0 || m < minutes[best]!) ? i : best), -1);
   const dim = !data.keepPast && e.binding === 'prayers' && fadesPast(mark);
   const narrow = e.width < 16;
   let at = -1;
@@ -184,7 +186,7 @@ function TimeLines({ lines, e, empty }: { lines: PrayerGroup[]; e: BoardElement;
               at += 1;
               const isNext = at === next;
               return (
-                <b key={k} dir={/^[\d:—-]+$/.test(t.time) ? 'ltr' : undefined} data-next={isNext || undefined} style={{ padding: '0 0.2em', borderRadius: '0.25em', whiteSpace: /^[\d:—-]+$/.test(t.time) ? 'nowrap' : 'normal', fontVariantNumeric: 'tabular-nums', ...(t.cancelled ? { textDecoration: 'line-through', opacity: 0.55 } : isNext ? { background: tint(markColour(mark, e.color), markAlpha(mark)), ...(mark.shape === 'fill' ? {} : { color: inkOn(markColour(mark, e.color)) }) } : dim && rowPast(t.time, nowMin) ? { opacity: pastOpacity(mark) } : {}) }}>{t.time}</b>
+                <b key={k} dir={/^[\d:—-]+$/.test(t.time) ? 'ltr' : undefined} data-next={isNext || undefined} style={{ padding: '0 0.2em', borderRadius: '0.25em', whiteSpace: /^[\d:—-]+$/.test(t.time) ? 'nowrap' : 'normal', fontVariantNumeric: 'tabular-nums', ...(t.cancelled ? { textDecoration: 'line-through', opacity: 0.55 } : isNext ? { background: tint(markColour(mark, e.color), markAlpha(mark)), ...(mark.shape === 'fill' ? {} : { color: inkOn(markColour(mark, e.color)) }) } : dim && !t.tomorrow && rowPast(t.time, nowMin) ? { opacity: pastOpacity(mark) } : {}) }}>{t.time}</b>
               );
             })}
           </span>

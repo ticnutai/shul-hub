@@ -114,6 +114,11 @@ export type BoardSlide =
        * was before the week could be shown.
        */
       isToday?: boolean;
+      /**
+       * The coming day's, on its evening: Shabbat morning's prayers on the board from candle lighting on Friday
+       * (withOccasions). Neither over nor "הבא" before tonight's own.
+       */
+      tomorrow?: boolean;
     })
   | (SlideBase & { kind: "learning"; /** The state's four days among "בימים הקרובים" (tv_config.eventNationalAuto). */ national?: boolean })
   | (SlideBase & { kind: "announcements"; items: Announcement[]; page: number; pages: number })
@@ -487,7 +492,10 @@ function withOccasions(board: BoardSlide[], built: BoardSlide[], config: TvConfi
     if (s.kind !== "occasion") return s;
     // From candle lighting the board is Shabbat's: Friday's own morning ("שחרית יום שישי 08:30") is not its prayer, nor its lessons that are over.
     const eve = s.page.main.occasion.window === "holy" && jerusalemDateKey(s.page.main.date) > jerusalemDateKey(now);
-    const content = !eve ? aside : aside.map((x) => (x.kind === "prayer" ? { ...x, rows: x.rows.filter((r) => r.minyan.prayer !== "shacharit" || /שבת|חג/.test(r.minyan.label)) } : x.kind === "shiurim" ? { ...x, items: x.items.filter((i) => shiurMinutes(i.time_text) >= nowMinutes) } : x));
+    // And on that evening the prayers still to come tonight, then the coming day's own: Friday's מנחה that is over gave way to
+    // Shabbat morning's שחרית, מנחה גדולה and מנחה קטנה (the gabbai of נתיב מאיר, 17.12.2026).
+    const tomorrow = !eve ? [] : prayerSchedules(data, s.page.main.date, zmanimOn(s.page.main.date), hidden).filter((d) => d.rows.length > 0).map((d): BoardSlide => ({ id: `prayer:${d.id}:tomorrow`, kind: "prayer", seconds: s.seconds, layout: "split", title: d.title, rows: d.rows, subcategories: d.subcategories as MinyanSubcategory[], isToday: true, tomorrow: true }));
+    const content = !eve ? aside : [...aside.map((x) => (x.kind === "prayer" ? { ...x, rows: x.rows.filter((r) => r.minutes >= nowMinutes && (r.minyan.prayer !== "shacharit" || /שבת|חג/.test(r.minyan.label))) } : x.kind === "shiurim" ? { ...x, items: x.items.filter((i) => shiurMinutes(i.time_text) >= nowMinutes) } : x)), ...tomorrow];
     const listed = content.some((x) => x.kind === "prayer" && x.rows.length > 0);
     const coming = listed ? [] : s.schedules.filter((d) => d.rows.length > 0).map((d): BoardSlide => ({ id: `prayer:${d.id}`, kind: "prayer", seconds: s.seconds, layout: "split", title: d.title, rows: d.rows, subcategories: d.subcategories as MinyanSubcategory[], isToday: true }));
     const own = coming.length ? [...content.filter((x) => x.kind !== "prayer"), ...coming] : content;
