@@ -322,7 +322,8 @@ const ROOMS: Room[] = [
       { key: 'lessons', name: 'שיעורי תורה', rect: [6.9, 26.5, 24.6, 49.4], binding: 'lessons', shape: 'rectangle', rows: 4, size: 2.3 },
     ],
     free: [
-      { key: 'title', name: 'שבת שלום ומבורך', rect: [32, 6.2, 36, 9.4], text: 'שבת שלום ומבורך', size: 6.4, accent: true, font: 'frank' },
+      { key: 'name', name: 'שם בית הכנסת', rect: [35, 5.4, 30, 4.2], binding: 'title', size: 3 },
+      { key: 'title', name: 'שבת שלום ומבורך', rect: [32, 9.2, 36, 6.8], text: 'שבת שלום ומבורך', size: 5.4, accent: true, font: 'frank' },
       { key: 'parasha', name: 'שבת קודש ופרשת השבוע', rect: [36, 15.9, 28, 4.4], binding: 'shabbatTitle', size: 2.6 },
       { key: 'in', name: 'כניסת השבת', rect: [69, 86.8, 26.6, 8], binding: 'shabbatIn', size: 2.8 },
       { key: 'honour', name: 'לכבוד שבת קודש', rect: [36.4, 86.8, 27.2, 8], text: 'לכבוד שבת קודש', size: 3.2, accent: true, font: 'frank' },
@@ -345,9 +346,58 @@ const ROOMS: Room[] = [
       { key: 'notices', name: 'הודעות הקהילה', rect: [2.2, 21.7, 26, 31], binding: 'announcements', shape: 'rectangle', rows: 3, size: 2.9, head: 9, mark: '#e0a93c', heading: { color: '#f8ebc8', size: 3.8 }, instead: [{ binding: 'lessons', name: 'שיעורי תורה' }, { binding: 'occasionText', name: 'לכבוד השבת' }] },
     ],
     free: [
-      { key: 'title', name: 'שבת שלום ומבורך', rect: [27, 0.9, 46, 11], text: 'שבת שלום ומבורך', size: 9, font: 'frank', color: '#4a200c', wrap: false },
-      { key: 'subtitle', name: 'זמני תפילות ושיעורי תורה', rect: [33.6, 12.2, 32.8, 4.8], text: 'זמני תפילות ושיעורי תורה', size: 3.7, font: 'frank', color: '#3a491b', wrap: false },
-      { key: 'honour', name: 'לכבוד שבת קודש', rect: [35.2, 90.4, 29.6, 7.4], text: 'לכבוד שבת קודש', size: 5.4, font: 'frank', color: '#f8ebc8', shadow: true, wrap: false },
+      // The synagogue's name at the top, Shabbat's greeting under it, and the parasha read this Shabbat at the foot (the gabbai, 17.12.2026).
+      { key: 'name', name: 'שם בית הכנסת', rect: [29, 2.2, 42, 6.6], binding: 'title', size: 5.2, color: '#4a200c' },
+      { key: 'title', name: 'שבת שלום ומבורך', rect: [31, 8.4, 38, 7.4], text: 'שבת שלום ומבורך', size: 6.2, font: 'frank', color: '#3a491b', wrap: false },
+      { key: 'parasha', name: 'שבת קודש ופרשת השבוע', rect: [35.2, 90.4, 29.6, 7.4], binding: 'shabbatTitle', size: 4.4, color: '#f8ebc8', shadow: true },
+    ],
+  },
+  {
+    /*
+     * The hall of the round window on an ordinary day (17.12.2026, the board of
+     * נתיב מאיר): the prayers in the arch on the right, the shiurim in the arch
+     * on the left, the synagogue's name, the time and the date in the sky of
+     * the window, the parasha and the daf on the two panels under it, and the
+     * day's zmanim on the marble floor.
+     */
+    id: 'hallwindow', name: 'אולם החלון העגול', picture: '/new-shul-assets/room-shabbat-window.webp', theme: 'stone',
+    ink: '#3a2410', accent: '#6e4612', board: 'transparent', frame: 'transparent', heavy: true,
+    panels: [
+      { key: 'prayers', name: 'זמני תפילות', rect: [73.4, 14.2, 13.4, 50.8], binding: 'prayers', shape: 'arch', byPrayer: true, size: 2.4, mark: '#e0a93c' },
+      { key: 'lessons', name: 'שיעורי תורה', rect: [13.3, 14.2, 13.4, 50.8], binding: 'lessons', shape: 'arch', rows: 3, size: 2.2, align: 'right', mark: '#e0a93c' },
+      { key: 'zmanim', name: 'זמני היום', rect: [32, 70.5, 36, 25], binding: 'zmanim', shape: 'rectangle', rows: 4, size: 2.5, align: 'center', mark: '#e0a93c' },
+    ],
+    free: [
+      { key: 'name', name: 'שם בית הכנסת', rect: [38.5, 10, 23, 4.6], binding: 'title', size: 3, color: '#fff6e2', shadow: true },
+      { key: 'clock', name: 'שעון חי', rect: [41, 14.6, 18, 10], binding: 'clock', size: 8, color: '#fff6e2', shadow: true },
+      { key: 'date', name: 'תאריך עברי', rect: [38.5, 24.8, 23, 4], binding: 'date', size: 2.2, color: '#fff6e2', shadow: true },
+      { key: 'parasha', name: 'פרשת השבוע', rect: [57.8, 59.4, 10.6, 7.2], binding: 'parasha', size: 2.2 },
+      { key: 'daf', name: 'דף יומי', rect: [31.4, 59.4, 10.6, 7.2], binding: 'dafYomi', size: 1.8, wrap: true },
+    ],
+  },
+  {
+    /*
+     * Shabbat in the hall of the round window (17.12.2026, a picture of the
+     * catalogue the gabbai asked for, the window made whole: it was cut at the
+     * top of the picture). The prayers in the arch on the right, the notices -
+     * else the shiurim, else the day - in the arch on the left; in the sky of
+     * the window the synagogue's name, Shabbat's greeting and the parasha; its
+     * start and end on the two panels under the window.
+     */
+    id: 'shabbatwindow', name: 'שבת — אולם החלון העגול', picture: '/new-shul-assets/room-shabbat-window.webp', theme: 'stone',
+    ink: '#3a2410', accent: '#6e4612', board: 'transparent', frame: 'transparent', heavy: true,
+    panels: [
+      { key: 'prayers', name: 'זמני תפילה', rect: [73.4, 14.2, 13.4, 50.8], binding: 'prayers', shape: 'arch', byPrayer: true, size: 2.7, mark: '#e0a93c', instead: [{ binding: 'shabbatDay', name: 'שבת קודש' }] },
+      { key: 'notices', name: 'הודעות הקהילה', rect: [13.3, 14.2, 13.4, 50.8], binding: 'announcements', shape: 'arch', rows: 4, size: 2.4, mark: '#e0a93c', instead: [{ binding: 'lessons', name: 'שיעורי תורה' }, { binding: 'occasionText', name: 'לכבוד השבת' }] },
+      // The two panels under the window: Shabbat's start and end.
+      { key: 'in', name: 'כניסת השבת', rect: [57.4, 58.6, 11.6, 8.8], binding: 'shabbatIn', shape: 'rectangle', bare: true, size: 2.3 },
+      { key: 'out', name: 'צאת השבת', rect: [31, 58.6, 11.6, 8.8], binding: 'shabbatOut', shape: 'rectangle', bare: true, size: 2.3 },
+    ],
+    free: [
+      { key: 'name', name: 'שם בית הכנסת', rect: [38.5, 10, 23, 4.6], binding: 'title', size: 3, color: '#fff6e2', shadow: true },
+      { key: 'title', name: 'שבת שלום ומבורך', rect: [37, 14.6, 26, 7.6], text: 'שבת שלום ומבורך', size: 5.6, font: 'frank', color: '#fff6e2', shadow: true, wrap: false },
+      { key: 'parasha', name: 'שבת קודש ופרשת השבוע', rect: [39, 22.2, 22, 4], binding: 'shabbatTitle', size: 2.5, color: '#fff6e2', shadow: true },
+      { key: 'honour', name: 'לכבוד שבת קודש', rect: [33, 76, 34, 8], text: 'לכבוד שבת קודש', size: 5, accent: true, font: 'frank', shadow: false, wrap: false },
     ],
   },
   {
@@ -365,7 +415,9 @@ const ROOMS: Room[] = [
       { key: 'lessons', name: 'שיעורי תורה', rect: [3.8, 19.3, 27, 42], binding: 'lessons', shape: 'rectangle', rows: 4, size: 2.9, head: 8.6, align: 'right', heading: { size: 4 }, instead: [{ binding: 'dafYomi', name: 'הלימוד היומי' }] },
     ],
     free: [
-      { key: 'title', name: 'שבת שלום ומבורך', rect: [28, 3.6, 44, 10.4], text: 'שבת שלום ומבורך', size: 8.4, font: 'frank', shadow: true, wrap: false },
+      { key: 'name', name: 'שם בית הכנסת', rect: [30, 3.4, 40, 4.4], binding: 'title', size: 3.3, shadow: true },
+      { key: 'title', name: 'שבת שלום ומבורך', rect: [30, 7.3, 40, 6.6], text: 'שבת שלום ומבורך', size: 5.8, font: 'frank', shadow: true, wrap: false },
+      { key: 'parasha', name: 'שבת קודש ופרשת השבוע', rect: [33, 64.2, 34, 4.6], binding: 'shabbatTitle', size: 3, shadow: true },
       { key: 'in', name: 'כניסת השבת', rect: [57.4, 86.4, 23.8, 8], binding: 'shabbatIn', size: 3.4, shadow: true },
       { key: 'out', name: 'צאת השבת', rect: [31.6, 86.4, 21.8, 8], binding: 'shabbatOut', size: 3.4, shadow: true },
     ],

@@ -250,10 +250,12 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
   const alertIcon = ALERT_ICONS[config.alerts.look.icon];
   const alertVars = useMemo(() => alertLookVars(config.alerts.look), [config.alerts.look]);
 
+  // On Shabbat and Yom Tov no telephone and no code to call it (the gabbai of אפי קפיטל, 17.12.2026): the card is off, and its strip with it.
+  const ownSignature = useMemo(() => (shabbatNowOn ? { ...config.signature, card: false } : config.signature), [shabbatNowOn, config.signature]);
   // A page with a place of its own for the rabbi's card (rabbiCard) carries no floating card, and makes no room for one.
   const cardInPage = useMemo(() => !gallerySlide && config.elements.some((e) => e.binding === "rabbiCard" && !e.hidden), [config.elements, gallerySlide]);
   // The card in a strip along the foot: the parts of the page drawn a little shorter above it (signature.ts FOOT_STRIP).
-  const strip = composition && !cardInPage && config.signature.enabled && config.signature.card && config.signature.cardPlace === "strip";
+  const strip = composition && !cardInPage && ownSignature.enabled && ownSignature.card && ownSignature.cardPlace === "strip";
   // The strip wears the page's own picture - its foot, as it is painted - not a colour of its own (the gabbai, 7.12.2026).
   const stripBackdrop = useMemo(() => {
     if (!strip) return null;
@@ -261,8 +263,8 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
     return wall?.image ?? backdropUrl(config.backgroundImage) ?? null;
   }, [strip, config.elements, config.backgroundImage]);
   const signature = useMemo(
-    () => (cardInPage || strip ? { ...config.signature, card: false } : config.signature),
-    [cardInPage, strip, config.signature],
+    () => (cardInPage || strip ? { ...ownSignature, card: false } : ownSignature),
+    [cardInPage, strip, ownSignature],
   );
 
   return (
@@ -323,7 +325,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
         {/* Only a board with free elements draws them, or works out their content:
             the zmanim, parasha and daf of every element would otherwise be
             recomputed on each tick of a box that has none. */}
-        {config.elements.length > 0 && !gallerySlide && (config.screenLayout !== 'composition' || composition) && <BoardElements elements={config.elements} signature={signature} foot={strip ? FOOT_STRIP : 0} data={elementData(screenSlides, now, {config, name:data.settings?.name ?? 'בית הכנסת', zmanim, zmanimOn, endMinutes})} />}
+        {config.elements.length > 0 && !gallerySlide && (config.screenLayout !== 'composition' || composition) && <BoardElements elements={config.elements} signature={signature} foot={strip ? FOOT_STRIP : 0} data={elementData(screenSlides, now, {config: shabbatNowOn ? { ...config, signature: ownSignature } : config, name:data.settings?.name ?? 'בית הכנסת', zmanim, zmanimOn, endMinutes})} />}
         {!ownHeader && (bars.header || bars.clock || (bars.logo && config.logos.length > 0)) && (
           <TvHeader
             settings={data.settings}
@@ -493,7 +495,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
         {gallerySlide && <GalleryStage key={`${gallerySlide.id}#${cycle}`} gallery={gallerySlide.gallery} foot={strip ? FOOT_STRIP : 0} paused={paused} corner={config.signature.enabled && (config.signature.bsd || Boolean(config.signature.logo))} />}
 
         {/* בס״ד, the logo and the rabbi's card: on every page, over whatever it is (signature.ts). */}
-        <TvSignature signature={config.signature} cardInPage={cardInPage} strip={strip} backdrop={stripBackdrop} />
+        <TvSignature signature={ownSignature} cardInPage={cardInPage} strip={strip} backdrop={stripBackdrop} />
 
         {pauseChip && <div className="tv-paused">{pauseChip === "paused" ? "⏸ מושהה" : "▶ ממשיך"}</div>}
         {overlay}

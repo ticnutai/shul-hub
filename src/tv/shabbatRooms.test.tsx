@@ -69,6 +69,37 @@ describe("the Shabbat rooms", () => {
     expect(eve.textContent).not.toContain("08:30");
   });
 
+  it("on Shabbat no telephone and no code to call it, and the synagogue's name over Shabbat's greeting", () => {
+    const d = data([]);
+    const raw = normalizeTvConfig({ ...structuredClone(DEFAULT_TV_CONFIG), screenLayout: "composition", signature: { enabled: true, card: true, phone: "050-0000000", topic: "לכל נושא", cardPlace: "strip", bsd: true, logo: null } });
+    const base = normalizeTvConfig({ ...raw, occasions: readOccasions(raw).map((o) => (o.id === "shabbat" ? { ...o, design: IDS[0] } : o)) });
+    const show = (at: Date) => {
+      const zmanim = zmanimFor(at, null);
+      const slides = buildSlides(d, base, at, zmanim);
+      const config = boardConfig(base, { deviceClass: "tv", now: at, settings: null, slideId: slides[0].id });
+      return render(<TvBoard data={d} config={config} now={at} zmanim={zmanim} slides={slides} index={0} cycle={0} progress={0} paused={false} />).container;
+    };
+    const holy = show(shabbat);
+    expect(holy.querySelector('[data-testid="tv-signature-strip"]')).toBeNull();
+    expect(holy.textContent).not.toContain("050-0000000");
+    expect(box(holy, "title")).not.toBeNull();
+    expect(box(holy, "shabbatTitle")!.textContent).toContain("ויגש");
+    cleanup();
+    expect(show(new Date("2026-12-21T10:00:00+02:00")).querySelector('[data-testid="tv-signature-strip"]')).not.toBeNull();
+  });
+
+  it("Shabbat's start and end as the synagogue wrote them on the day's occasion", () => {
+    const raw = normalizeTvConfig({ ...structuredClone(DEFAULT_TV_CONFIG), screenLayout: "composition" });
+    const items = [{ id: "in", kind: "time", label: "כניסת שבת", value: "16:03" }, { id: "out", kind: "time", label: "צאת השבת", value: "17:18" }];
+    const base = normalizeTvConfig({ ...raw, occasions: readOccasions(raw).map((o) => (o.id === "shabbat" ? { ...o, design: IDS[1], items } : o)) });
+    const zmanim = zmanimFor(shabbat, null);
+    const slides = buildSlides(data([]), base, shabbat, zmanim);
+    const config = boardConfig(base, { deviceClass: "tv", now: shabbat, settings: null, slideId: slides[0].id });
+    const c = render(<TvBoard data={data([])} config={config} now={shabbat} zmanim={zmanim} slides={slides} index={0} cycle={0} progress={0} paused={false} />).container;
+    expect(box(c, "shabbatIn")!.textContent).toContain("16:03");
+    expect(box(c, "shabbatOut")!.textContent).toContain("17:18");
+  });
+
   it("notices take their own place when there are any", () => {
     const c = draw(IDS[0], data([], [{ id: "n", title: "קידוש", body: "אחרי התפילה", expires_at: null }]), shabbat);
     expect(box(c, "announcements")!.textContent).toContain("קידוש");

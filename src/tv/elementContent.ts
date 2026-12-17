@@ -50,7 +50,9 @@ export function fastTimes(day: Date, z: Zmanim, items: { kind: string; label: st
  * candle lighting), its end, the last time for the Shema, the parasha and the
  * haftarah - worked out anew every week, nothing typed.
  */
-export function shabbatInfo(now: Date, zmanimOn: (d: Date) => Zmanim): { title: string; rows: [string, string][] } {
+export function shabbatInfo(now: Date, zmanimOn: (d: Date) => Zmanim, items: { kind: string; label: string; value: string }[] = []): { title: string; rows: [string, string][] } {
+  // Its start and end as the synagogue's own timetable has them, where it wrote them on the day's occasion (נתיב מאיר, 17.12.2026): a minute apart from the worked out ones.
+  const written = (re: RegExp) => items.find((i) => i.kind === 'time' && re.test(i.label))?.value;
   const sat = new Date(now.getTime() + ((6 - jerusalemWeekday(now) + 7) % 7) * 86_400_000);
   const fri = new Date(sat.getTime() - 86_400_000);
   const z = zmanimOn(sat);
@@ -59,8 +61,8 @@ export function shabbatInfo(now: Date, zmanimOn: (d: Date) => Zmanim): { title: 
   return {
     title: ['שבת קודש', parasha].filter(Boolean).join(' · '),
     rows: [
-      ['כניסת השבת', formatTime(zmanimOn(fri).candle)],
-      ['יציאת השבת', formatTime(holyDayEnd(z))],
+      ['כניסת השבת', written(/כניסת|הדלקת/) ?? formatTime(zmanimOn(fri).candle)],
+      ['יציאת השבת', written(/צאת|יציאת|מוצאי/) ?? formatTime(holyDayEnd(z))],
       ['סוף זמן ק״ש מג״א', formatTime(z.sof_zman_shma_mga72)],
       ['סוף זמן ק״ש גר״א', formatTime(z.sof_zman_shma)],
       ...(parasha ? [['פרשת השבוע', parasha.replace(/^פרשת\s+/, '')] as [string, string]] : []),
@@ -75,14 +77,18 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
   const seen = new Set<string>();
   const prayers: [string, string][] = [], lessons: [string, string][] = [];
   const groups = new Map<string, { label: string; only: string; times: PrayerGroup['times'] }>();
+  // A minyan's name without what only tells it from its fellows ("מנחה ב'", "ערבית 22:30"): those go on one line; "מנחה גדולה" and "מנחה קטנה" each on their own.
+  const kind = (label: string) => label.replace(/(\s+[א-ת]['׳]?|[\s:]*\d{1,2}:\d{2})\s*$/, '').trim();
   for (const s of flat(slides)) {
     if (s.kind === 'prayer' && s.isToday !== false) for (const r of s.rows) {
       if(context?.config.hidden.includes(`minyan:${r.minyan.id}`)) continue;
       if (seen.has(r.minyan.id)) continue; seen.add(r.minyan.id);
       prayers.push([[r.minyan.label || prayerLabel(s.subcategories, r.minyan.prayer), r.note].filter(Boolean).join(' · '), r.cancelled ? 'בוטל' : r.time]);
-      const group = groups.get(r.minyan.prayer) ?? { label: prayerLabel(s.subcategories, r.minyan.prayer), only: r.minyan.label, times: [] };
+      const name = prayerLabel(s.subcategories, r.minyan.prayer), own = kind(r.minyan.label || name);
+      const key = own === name || !own ? r.minyan.prayer : `${r.minyan.prayer}|${own}`;
+      const group = groups.get(key) ?? { label: key === r.minyan.prayer ? name : own, only: r.minyan.label, times: [] };
       group.times.push({ time: r.time, ...(r.cancelled ? { cancelled: true } : {}) });
-      groups.set(r.minyan.prayer, group);
+      groups.set(key, group);
     }
     if (s.kind === 'shiurim') for (const r of s.items) {
       if (seen.has(`lesson:${r.id}`)) continue; seen.add(`lesson:${r.id}`);
@@ -115,7 +121,7 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
       signature:config?.signature,
       keepPast:config?.keepPast,
       turnSeconds:config?.turnSeconds,
-      ...(context.zmanimOn ? (() => { const s = shabbatInfo(now, context.zmanimOn!); return { shabbat: s.rows, shabbatTitle: s.title, shabbatIn: `כניסת השבת  ${s.rows[0][1]}`, shabbatOut: `צאת השבת  ${s.rows[1][1]}` }; })() : {}),
+      ...(context.zmanimOn ? (() => { const s = shabbatInfo(now, context.zmanimOn!, occasionItems); return { shabbat: s.rows, shabbatTitle: s.title, shabbatIn: `כניסת השבת  ${s.rows[0][1]}`, shabbatOut: `צאת השבת  ${s.rows[1][1]}` }; })() : {}),
       announcements:notices.length?notices.map(a=>[a.title,a.body].filter(Boolean).join('\n')).join('\n\n'):'אין הודעות כרגע',
     }:{}),
   };

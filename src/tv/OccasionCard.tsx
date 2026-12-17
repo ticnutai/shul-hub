@@ -141,7 +141,12 @@ export function OccasionCard({ page, mode, now, settings, endMinutes, zmanimFor,
     const verse = pair ? null : ownVerse ?? (withShabbat ? verseFor("shabbat") : null);
 
     // Shabbat's own two times, beside the day's: candle lighting on Friday and its end.
-    const times = specialZmanim(date, z, endMinutes).map((r) => ({ key: r.key, label: r.label, time: r.time }));
+    // A start or end the synagogue wrote on the day (its own timetable) stands in place of the worked out one, not beside it.
+    const written = all.flatMap((a) => a.occasion.items).filter((i) => i.kind === "time");
+    const writes = (re: RegExp) => written.some((i) => re.test(i.label));
+    const times = specialZmanim(date, z, endMinutes)
+      .filter((r) => !(r.key === "fast_start" && writes(/תחילת/)) && !(r.key === "fast_end" && writes(/סיום|סוף|פתיחת/)))
+      .map((r) => ({ key: r.key, label: r.label, time: r.time }));
     if (withShabbat && saturday) {
       const friday = zmanimFor(new Date(saturday.getTime() - 86_400_000));
       const end = holyDayEnd(z, endMinutes);

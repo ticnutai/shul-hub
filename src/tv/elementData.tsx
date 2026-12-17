@@ -167,15 +167,18 @@ function TimeLines({ lines, e, empty }: { lines: PrayerGroup[]; e: BoardElement;
   const flat = lines.flatMap((l) => l.times.map((t) => (t.cancelled ? '' : t.time)));
   const next = mark.shape === 'none' || e.binding !== 'prayers' ? -1 : nextRow(flat, nowMin);
   const dim = !data.keepPast && e.binding === 'prayers' && fadesPast(mark);
+  const narrow = e.width < 16;
   let at = -1;
   return (
     <div ref={ref} data-content-binding={e.binding} data-by-line dir="rtl" style={{ width: '100%', height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', lineHeight: 1.25, ...textLook(e), fontSize: `calc(${e.fontSize}cqh * var(--fit, 1))` }}>
       {lines.map((l, i) => (
-        <div key={i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.8em', padding: '0.3em 0', ...(i ? { borderTop: `0.14cqh solid ${tint(e.color, 0.35)}` } : {}) }}>
-          <span style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{l.label}</span>
+        // In a narrow frame (an arch) the name stands over its times; in a wide one, beside them.
+        <div key={i} style={{ display: 'flex', ...(narrow ? { flexDirection: 'column', alignItems: 'stretch', gap: '0.1em' } : { alignItems: 'baseline', justifyContent: 'space-between', gap: '0.8em' }), padding: '0.3em 0', ...(i ? { borderTop: `0.14cqh solid ${tint(e.color, 0.35)}` } : {}) }}>
+          {/* A long name breaks into lines in a narrow frame ("סוף זמן ק״ש מג״א" in an arch), its time beside it. */}
+          <span style={{ flex: '0 1 auto', minWidth: '4em', overflowWrap: 'normal' }}>{l.label}</span>
           {/* In columns against the far edge, as many as the frame has room for: the times of one prayer stand under those of another. */}
           <span style={l.times.every((t) => /^[\d:—-]+$/.test(t.time))
-            ? { flex: '1 1 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, 3.2em)', justifyContent: 'end', justifyItems: 'center', minWidth: 0 }
+            ? { flex: '1 1 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, 3.2em)', justifyContent: narrow ? 'start' : 'end', justifyItems: 'center', minWidth: '3.2em' }
             : { flex: '1 1 0', minWidth: 0, textAlign: 'left' }}>
             {l.times.map((t, k) => {
               at += 1;
