@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = "com.ticnutai.boardremote"
+    compileSdk = 36
+    defaultConfig {
+        applicationId "com.ticnutai.boardremote"
+        minSdk 26
+        targetSdk 36
+        versionCode 2
+        versionName "1.1"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging {
+        resources {
+            excludes += ['META-INF/*.kotlin_module', 'META-INF/versions/**']
+        }
+    }
+}
+
+dependencies {
+    // Speaks to the box the way `adb` does, over the network (the private network or the same Wi-Fi).
+    implementation 'dev.mobile:dadb:1.2.10'
+}
