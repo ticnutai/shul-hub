@@ -20,7 +20,7 @@ const minyan = (id: string, prayer: string, label: string, at: string) =>
 const data = (announcements: unknown[] = []): BoardData => ({
   settings: null, categories: [], overrides: [], announcements: announcements as never,
   minyanim: [minyan("1", "shacharit", "שחרית א", "06:15:00"), minyan("2", "shacharit", "שחרית ב", "07:15:00"), minyan("3", "arvit", "מנחה ערבית צמוד", "16:20:00")],
-  shiurim: [{ id: "s", title: "דף יומי", teacher: "", time_text: "14:15", active: true, sort_order: 1, day_of_week: null, days: null } as never],
+  shiurim: [{ id: "s", title: "דף יומי", teacher: "", time_text: "14:15", active: true, sort_order: 1, day_of_week: null, days: null, weekdays: [0, 1, 2, 3, 4], schedule_type: "daily" } as never],
   stale: false, anyLoaded: true, sync: { status: "live", lastSyncedAt: null },
 });
 const draw = (d: BoardData, at = day) => {

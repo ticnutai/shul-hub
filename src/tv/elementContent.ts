@@ -17,6 +17,8 @@ export interface ElementData { now: Date; shabbat?: [string, string][]; shabbatT
   prayerGroups?: PrayerGroup[];
   /** The fast's start and end, on a fast and on the evening before it; its times as the gabbai wrote them on the occasion, where he did. */
   fast?: PrayerGroup[];
+  /** The words the gabbai wrote on the occasions on now (a Shabbat's "בואי בשלום"). */
+  occasionText?: string;
   /** Whether there is a notice now: a frame that takes turns passes over the notices when there is none. */
   hasNotices?: boolean;
   /** The pictures uploaded to the occasions on now (their own, not the built-in styles): a gallery page's (occasionPictures). */
@@ -96,6 +98,7 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
   const occasionPictures = [...new Set(flat(slides).flatMap((x) => (x.kind === 'occasion' ? [x.page.main, ...x.page.with].flatMap((a) => a.occasion.pictures) : [])).filter((p) => p.startsWith('https://')))];
   const occasionItems = flat(slides).flatMap((x) => (x.kind === 'occasion' ? [x.page.main, ...x.page.with].flatMap((a) => a.occasion.items) : []));
   return { now, prayers, lessons, occasionPictures, hasNotices: notices.length > 0,
+    occasionText: occasionItems.filter((i) => i.kind === 'text').map((i) => [i.label, i.value].filter(Boolean).join('\n')).join('\n\n'),
     // A prayer said once goes by its own name ("מנחה ערבית צמוד"), the rest by the prayer's.
     prayerGroups: [...groups.values()].map((g) => ({ label: (g.times.length === 1 && g.only) || g.label, times: g.times })),
     ...(context ? { title:config?.texts['header.title']??context.name,

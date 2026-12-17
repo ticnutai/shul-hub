@@ -7,7 +7,7 @@ import { ZMAN_DISPLAY_KEYS } from '@/community/lib/zmanim';
 /** Free elements share the board's config, undo history and renderer. Coordinates are percentages. */
 export const ELEMENT_KINDS = ['column', 'ornament', 'frame', 'box', 'text', 'image'] as const;
 export type ElementKind = typeof ELEMENT_KINDS[number];
-export const ELEMENT_BINDINGS = ['clock', 'analog', 'prayers', 'lessons', 'title', 'date', 'occasion', 'zmanim', 'footer', 'logos', 'announcements', 'parasha', 'dafYomi', 'amudYomi', 'seasonal', 'shabbat', 'shabbatTitle', 'occasionPictures', 'chanukiah', 'rabbiCard', 'shabbatIn', 'shabbatOut', 'chanukahNight', 'fast'] as const;
+export const ELEMENT_BINDINGS = ['clock', 'analog', 'prayers', 'lessons', 'title', 'date', 'occasion', 'zmanim', 'footer', 'logos', 'announcements', 'parasha', 'dafYomi', 'amudYomi', 'seasonal', 'shabbat', 'shabbatTitle', 'occasionPictures', 'chanukiah', 'rabbiCard', 'shabbatIn', 'shabbatOut', 'chanukahNight', 'fast', 'shabbatTimes', 'shabbatDay', 'occasionText'] as const;
 export type ElementBinding = typeof ELEMENT_BINDINGS[number];
 export const ELEMENT_NAMES: Record<ElementKind, string> = { column: 'עמוד קלאסי', ornament: 'עיטור', frame: 'מסגרת', box: 'תיבה', text: 'טקסט', image: 'תמונה' };
 export interface BoardElement {
@@ -59,7 +59,13 @@ export interface BoardElement {
   /** Other content this frame takes turns with, each for `alternateSeconds`. */
   alternates?: ElementBinding[];
   alternateSeconds?: number;
-  /** A heading's words in the same turns: one for each content of its frame. With its `alternates` the frame's own contents, it passes over an empty one as they do (turnsNow). */
+  /**
+   * What has nothing to show now, in a frame with other contents: passed over
+   * ('skip'), or the others only in its place - the first that has something
+   * ('instead'). Absent: each in its turn, empty or not.
+   */
+  empties?: 'skip' | 'instead';
+  /** A heading's words in the same turns: one for each content of its frame. With its own `empties`, its `alternates` are the frame's contents, and it passes over an empty one as they do (turnsNow). */
   alternateTexts?: string[];
   /** A symbol laid over the top of an arch (artSymbols.ts): which one. */
   symbol?: string;
@@ -178,6 +184,7 @@ export function normalizeElements(raw: unknown): BoardElement[] {
         ? { alternates: [...new Set(v.alternates.filter((b: unknown) => ELEMENT_BINDINGS.includes(b as ElementBinding)))].slice(0, 5) as ElementBinding[], alternateSeconds: Math.round(n(v.alternateSeconds, 20, 5, 300)) } : {}),
       ...(Array.isArray(v.alternateTexts) && v.alternateTexts.every((t: unknown) => typeof t === 'string') && v.alternateTexts.length > 1
         ? { alternateTexts: v.alternateTexts.slice(0, 6).map((t: string) => t.slice(0, 80)), alternateSeconds: Math.round(n(v.alternateSeconds, 20, 5, 300)) } : {}),
+      ...(v.empties === 'skip' || v.empties === 'instead' ? { empties: v.empties as 'skip' | 'instead' } : {}),
       ...(typeof v.symbol === 'string' && /^[a-z]{1,20}$/.test(v.symbol) ? { symbol: v.symbol } : {}),
       ...(typeof v.font === 'string' && v.font in ELEMENT_FONTS ? { font: v.font as ElementFont } : {}),
       ...(v.weight === 'normal' || v.weight === 'bold' || v.weight === 'black' ? { weight: v.weight as 'normal' | 'bold' | 'black' } : {}),
@@ -274,6 +281,7 @@ export const BINDING_LABELS: Record<ElementBinding, string> = {
   rabbiCard: 'כרטיס הרב עם קוד לסריקה',
   shabbatIn: 'כניסת השבת', shabbatOut: 'צאת השבת', chanukahNight: 'נר החנוכה של הערב',
   fast: 'תחילת הצום וסיומו',
+  shabbatTimes: 'כניסת השבת ויציאתה', shabbatDay: 'קריאת שמע, פרשה והפטרה', occasionText: 'מילות המועד',
 };
 
 /**
@@ -381,8 +389,8 @@ export function placeSection(all: BoardElement[], id: string, side: ElementSide)
  */
 export function liveBox(binding: ElementBinding): BoardElement[] {
   const label = BINDING_LABELS[binding];
-  const tall = ({ zmanim: 66, prayers: 50, lessons: 50, announcements: 34, analog: 24, seasonal: 20, logos: 18, fast: 26 } as Partial<Record<ElementBinding, number>>)[binding] ?? 14;
-  const headed = ['zmanim', 'prayers', 'lessons', 'announcements', 'seasonal', 'fast'].includes(binding);
+  const tall = ({ zmanim: 66, prayers: 50, lessons: 50, announcements: 34, analog: 24, seasonal: 20, logos: 18, fast: 26, shabbatTimes: 26, shabbatDay: 36, occasionText: 22 } as Partial<Record<ElementBinding, number>>)[binding] ?? 14;
+  const headed = ['zmanim', 'prayers', 'lessons', 'announcements', 'seasonal', 'fast', 'shabbatTimes', 'shabbatDay'].includes(binding);
   const base = { x: 34, y: Math.max(2, 50 - tall / 2), width: 32, height: tall };
   const group = elementId();
   const fill = { ...newElement('box'), ...base, name: `מילוי ${label}`, fill: '#122333', color: 'transparent', group };
@@ -397,7 +405,7 @@ export function liveBox(binding: ElementBinding): BoardElement[] {
 }
 
 /** The heading a frame gets for what it shows. */
-export const BINDING_HEADINGS: Record<ElementBinding, string> = { ...BINDING_LABELS, prayers: 'זמני תפילות', lessons: 'שיעורי תורה', fast: 'זמני הצום' };
+export const BINDING_HEADINGS: Record<ElementBinding, string> = { ...BINDING_LABELS, prayers: 'זמני תפילות', lessons: 'שיעורי תורה', fast: 'זמני הצום', shabbatTimes: 'זמני השבת', shabbatDay: 'שבת קודש' };
 /** Content that is a list or a paragraph: what a tall, headed frame is for. */
 const FRAME_CONTENT: ElementBinding[] = ['prayers', 'lessons', 'zmanim', 'announcements', 'seasonal'];
 const LISTS: ElementBinding[] = ['prayers', 'lessons', 'zmanim'];

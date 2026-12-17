@@ -22,8 +22,10 @@ export const ElementDataProvider = Context.Provider;
 export function BoundElement({ element }: { element: BoardElement }) {
   const data = useContext(Context);
   // A frame that takes turns shows the content whose turn it is.
-  const turns = element.binding && element.alternates?.length ? turnsNow([element.binding, ...element.alternates], data).map((t) => t.binding) : null;
-  const e = turns && data ? { ...element, binding: turns[turnOf(turns.length, data.turnSeconds ?? element.alternateSeconds, data.now)] } : element;
+  const turns = element.binding && element.alternates?.length ? turnsNow([element.binding, ...element.alternates], data, element.empties).map((t) => t.binding) : null;
+  const shown = turns && data ? turns[turnOf(turns.length, data.turnSeconds ?? element.alternateSeconds, data.now)] : element.binding;
+  // One line standing in for a list is centred: the list's own side is its rows'.
+  const e = shown === element.binding ? element : { ...element, binding: shown, ...(element.empties && shown === 'dafYomi' ? { align: undefined } : {}) };
   // The board's one beat, for what turns inside this content (its list's pages, its notices): once for each
   // round of the frame's turns. On the same beat as the turns, the prayers came back always on their first
   // page and the notices always on the same one - the rest never reached the wall.
@@ -38,10 +40,19 @@ export function BoundElement({ element }: { element: BoardElement }) {
   const look = textLook(e);
   const style: CSSProperties = { width: '100%', height: '100%', fontSize: `${e.fontSize}cqh`, ...look };
   if (!data) {
-    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד',chanukiah:'נרות החנוכייה',rabbiCard:'כרטיס הרב',shabbatIn:'כניסת השבת',shabbatOut:'צאת השבת',chanukahNight:'נר רביעי',fast:'זמני הצום'};
+    const labels = {clock:'12:00',analog:'◷',prayers:'זמני תפילות',lessons:'שיעורי תורה',title:'שם בית הכנסת',date:'תאריך עברי',occasion:'המועד היום',zmanim:'זמני היום',footer:'פרשה ולימוד יומי',logos:'לוגואים',announcements:'הודעות',parasha:'פרשת השבוע',dafYomi:'דף יומי',amudYomi:'עמוד יומי',seasonal:'תוספות לתפילה',occasionPictures:'תמונות המועד',chanukiah:'נרות החנוכייה',rabbiCard:'כרטיס הרב',shabbatIn:'כניסת השבת',shabbatOut:'צאת השבת',chanukahNight:'נר רביעי',fast:'זמני הצום',shabbatTimes:'זמני השבת',shabbatDay:'שבת קודש',occasionText:'מילות המועד'};
     return <div style={{ ...style, display: 'grid', placeItems: 'center' }}>{e.binding ? labels[e.binding] : e.text}</div>;
   }
   if(e.binding==='prayers' && countdown?.stage==='panel') return <DeadlineCard alert={countdown}/>;
+  // This Shabbat's start and end, and the rest of its table, as lines (the Shabbat rooms); the long ones break.
+  if (e.binding === 'shabbatTimes' || e.binding === 'shabbatDay') {
+    const row = (re: RegExp) => data.shabbat?.find(([l]) => re.test(l))?.[1];
+    const lines = e.binding === 'shabbatTimes'
+      ? [['כניסת שבת', row(/כניסת/)], ['צאת השבת', row(/יציאת/)]]
+      : (data.shabbat ?? []).filter(([l]) => !/כניסת|יציאת/.test(l));
+    return <TimeLines lines={lines.flatMap(([label, time]) => (label && time ? [{ label, times: [{ time }] }] : []))} e={e} empty="זמני השבת" />;
+  }
+  if (e.binding === 'occasionText') return <FitWrap binding={e.binding} text={data.occasionText ?? ''} e={e} lineHeight={1.35} />;
   if (e.binding === 'fast') return <TimeLines lines={data.fast ?? []} e={e} empty="אין צום היום" />;
   if (e.binding === 'prayers' && e.byPrayer) return <TimeLines lines={data.prayerGroups ?? []} e={e} empty="לא הוגדרו תפילות להיום" />;
   if(e.binding==='logos') return <div data-content-binding="logos" style={{...style,display:'flex',justifyContent:'center',gap:'1cqw'}}>{data.logos?.map(l=><img key={l.url} src={l.url} alt={l.name} style={{maxWidth:'100%',height:'100%',objectFit:'contain'}} />)}</div>;
@@ -127,14 +138,19 @@ export function BoundElement({ element }: { element: BoardElement }) {
 
 /**
  * What a frame that takes turns has to show now, each with its place among
- * the turns as written: the notices are passed over while there are none, so
- * their frame holds its other content rather than "אין הודעות כרגע" half the
- * time. Its heading goes by the same list, so the two never part.
+ * the turns as written. With `empties`, what has nothing to say is passed
+ * over - no "אין הודעות כרגע" half the time - and its heading, which carries
+ * the same, goes by the same list, so the two never part.
  */
-function turnsNow(bindings: ElementBinding[], data: ElementData | undefined) {
+function turnsNow(bindings: ElementBinding[], data: ElementData | undefined, empties: BoardElement['empties']) {
   const all = bindings.map((binding, at) => ({ binding, at }));
-  const full = all.filter((t) => t.binding !== 'announcements' || data?.hasNotices !== false);
-  return full.length ? full : all.slice(0, 1);
+  if (!empties || !data) return all;
+  const bare: Partial<Record<ElementBinding, boolean>> = {
+    announcements: data.hasNotices === false, prayers: !data.prayers.length, lessons: !data.lessons.length,
+    fast: !data.fast?.length, occasionText: !data.occasionText, shabbatTimes: !data.shabbat?.length, shabbatDay: !data.shabbat?.length,
+  };
+  const full = all.filter((t) => !bare[t.binding]);
+  return full.length ? (empties === 'instead' ? full.slice(0, 1) : full) : all.slice(0, 1);
 }
 
 /**
@@ -158,12 +174,14 @@ function TimeLines({ lines, e, empty }: { lines: PrayerGroup[]; e: BoardElement;
         <div key={i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '0.8em', padding: '0.3em 0', ...(i ? { borderTop: `0.14cqh solid ${tint(e.color, 0.35)}` } : {}) }}>
           <span style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{l.label}</span>
           {/* In columns against the far edge, as many as the frame has room for: the times of one prayer stand under those of another. */}
-          <span style={{ flex: '1 1 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, 3.2em)', justifyContent: 'end', justifyItems: 'center', minWidth: 0 }}>
+          <span style={l.times.every((t) => /^[\d:—-]+$/.test(t.time))
+            ? { flex: '1 1 0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, 3.2em)', justifyContent: 'end', justifyItems: 'center', minWidth: 0 }
+            : { flex: '1 1 0', minWidth: 0, textAlign: 'left' }}>
             {l.times.map((t, k) => {
               at += 1;
               const isNext = at === next;
               return (
-                <b key={k} dir="ltr" data-next={isNext || undefined} style={{ padding: '0 0.2em', borderRadius: '0.25em', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', ...(t.cancelled ? { textDecoration: 'line-through', opacity: 0.55 } : isNext ? { background: tint(markColour(mark, e.color), markAlpha(mark)), ...(mark.shape === 'fill' ? {} : { color: inkOn(markColour(mark, e.color)) }) } : dim && rowPast(t.time, nowMin) ? { opacity: pastOpacity(mark) } : {}) }}>{t.time}</b>
+                <b key={k} dir={/^[\d:—-]+$/.test(t.time) ? 'ltr' : undefined} data-next={isNext || undefined} style={{ padding: '0 0.2em', borderRadius: '0.25em', whiteSpace: /^[\d:—-]+$/.test(t.time) ? 'nowrap' : 'normal', fontVariantNumeric: 'tabular-nums', ...(t.cancelled ? { textDecoration: 'line-through', opacity: 0.55 } : isNext ? { background: tint(markColour(mark, e.color), markAlpha(mark)), ...(mark.shape === 'fill' ? {} : { color: inkOn(markColour(mark, e.color)) }) } : dim && rowPast(t.time, nowMin) ? { opacity: pastOpacity(mark) } : {}) }}>{t.time}</b>
               );
             })}
           </span>
@@ -487,7 +505,7 @@ export function PlainText({ e }: { e: BoardElement }) {
   const data = useContext(Context);
   const words = e.alternateTexts;
   // A heading that knows its frame's contents passes over an empty one with them.
-  const shown = words && (e.alternates?.length === words.length ? turnsNow(e.alternates, data).map((t) => words[t.at]) : words);
+  const shown = words && (e.empties && e.alternates?.length === words.length ? turnsNow(e.alternates, data, e.empties).map((t) => words[t.at]) : words);
   const text = shown ? shown[data ? turnOf(shown.length, data.turnSeconds ?? e.alternateSeconds, data.now) : 0] : e.text;
   return wraps(e) ? <WrapText text={text} e={e} lineHeight={1.25} /> : <FitLine text={text} e={e} />;
 }

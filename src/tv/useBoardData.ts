@@ -475,16 +475,20 @@ function withOccasions(board: BoardSlide[], built: BoardSlide[], config: TvConfi
   }
   // The ordinary screens are put aside, not what is in them: a kit worn on the occasion's screen still lists the day's prayers and shiurim.
   // The notices with them: "הודעות הקהילה" of the Shabbat kit said "אין הודעות כרגע" whatever was written (17.12.2026).
-  const content = built.filter((s) => s.kind === "prayer" || s.kind === "shiurim" || s.kind === "announcements");
+  const nowMinutes = jerusalemMinutes(now);
+  const aside = built.filter((s) => s.kind === "prayer" || s.kind === "shiurim" || s.kind === "announcements");
   /**
    * On the evening before, a day with no prayers left to list - מוצאי שבת
    * before a fast on Sunday - gives its frame to the coming day's own, rather
    * than "לא הוגדרו תפילות להיום" until midnight (17.12.2026). A day that has
    * prayers keeps them: tonight's ערבית is still to come.
    */
-  const listed = content.some((s) => s.kind === "prayer" && s.rows.length > 0);
   return slides.map((s) => {
     if (s.kind !== "occasion") return s;
+    // From candle lighting the board is Shabbat's: Friday's own morning ("שחרית יום שישי 08:30") is not its prayer, nor its lessons that are over.
+    const eve = s.page.main.occasion.window === "holy" && jerusalemDateKey(s.page.main.date) > jerusalemDateKey(now);
+    const content = !eve ? aside : aside.map((x) => (x.kind === "prayer" ? { ...x, rows: x.rows.filter((r) => r.minyan.prayer !== "shacharit" || /שבת|חג/.test(r.minyan.label)) } : x.kind === "shiurim" ? { ...x, items: x.items.filter((i) => shiurMinutes(i.time_text) >= nowMinutes) } : x));
+    const listed = content.some((x) => x.kind === "prayer" && x.rows.length > 0);
     const coming = listed ? [] : s.schedules.filter((d) => d.rows.length > 0).map((d): BoardSlide => ({ id: `prayer:${d.id}`, kind: "prayer", seconds: s.seconds, layout: "split", title: d.title, rows: d.rows, subcategories: d.subcategories as MinyanSubcategory[], isToday: true }));
     const own = coming.length ? [...content.filter((x) => x.kind !== "prayer"), ...coming] : content;
     return own.length ? { ...s, content: own } : s;

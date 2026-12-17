@@ -39,8 +39,12 @@ interface Panel {
   head?: number;
   /** A board and a frame of its own, where the picture has no panel painted (a plaque in the sky). */
   plaque?: { board: string; frame: string };
-  /** Another content the frame takes turns with, and its heading. */
+  /** Another content the frame takes turns with, and its heading; with nothing to say, each is passed over. */
   turns?: { binding: ElementBinding; name: string };
+  /** What the frame shows while it has nothing of its own, in order, each with its heading. */
+  instead?: { binding: ElementBinding; name: string }[];
+  /** The heading's own colour and size, where it stands on a ribbon painted for it. */
+  heading?: { color?: string; size?: number };
 }
 interface Free {
   key: string;
@@ -327,6 +331,47 @@ const ROOMS: Room[] = [
   },
   {
     /*
+     * Shabbat by day (17.12.2026, the gabbai's own picture): Jerusalem and the
+     * Temple under a blue sky, seen through three gilded windows - Shabbat's
+     * start and end, the prayers a line for each, and the notices - each with
+     * its heading on an olive-green ribbon. A window with nothing to say shows
+     * something of the day instead: the Shema, the parasha and the haftarah.
+     */
+    id: 'shabbatsky', name: 'שבת — ירושלים תחת השמיים', picture: '/new-shul-assets/room-shabbat-sky.webp', theme: 'stone',
+    ink: '#1f2a0d', accent: '#1f2a0d', board: 'transparent', frame: 'transparent', heavy: true,
+    panels: [
+      { key: 'times', name: 'זמני השבת', rect: [71.6, 21.7, 26, 36.5], binding: 'shabbatTimes', shape: 'rectangle', size: 3.9, head: 9, heading: { color: '#f8ebc8', size: 4 } },
+      { key: 'prayers', name: 'זמני תפילה', rect: [32.2, 21.7, 35.4, 41], binding: 'prayers', shape: 'rectangle', byPrayer: true, size: 3.5, head: 9, mark: '#e0a93c', heading: { color: '#f8ebc8', size: 4 }, instead: [{ binding: 'shabbatDay', name: 'שבת קודש' }] },
+      { key: 'notices', name: 'הודעות הקהילה', rect: [2.2, 21.7, 26, 31], binding: 'announcements', shape: 'rectangle', rows: 3, size: 2.9, head: 9, mark: '#e0a93c', heading: { color: '#f8ebc8', size: 3.8 }, instead: [{ binding: 'lessons', name: 'שיעורי תורה' }, { binding: 'occasionText', name: 'לכבוד השבת' }] },
+    ],
+    free: [
+      { key: 'title', name: 'שבת שלום ומבורך', rect: [27, 0.9, 46, 11], text: 'שבת שלום ומבורך', size: 9, font: 'frank', color: '#4a200c', wrap: false },
+      { key: 'subtitle', name: 'זמני תפילות ושיעורי תורה', rect: [33.6, 12.2, 32.8, 4.8], text: 'זמני תפילות ושיעורי תורה', size: 3.7, font: 'frank', color: '#3a491b', wrap: false },
+      { key: 'honour', name: 'לכבוד שבת קודש', rect: [35.2, 90.4, 29.6, 7.4], text: 'לכבוד שבת קודש', size: 5.4, font: 'frank', color: '#f8ebc8', shadow: true, wrap: false },
+    ],
+  },
+  {
+    /*
+     * Shabbat by night (17.12.2026, the gabbai's own picture): the walls of
+     * Jerusalem lit under a full moon, three silver arches on navy damask -
+     * the prayers on the right, the notices, the shiurim on the left - and two
+     * silver plaques at the foot for Shabbat's start and end.
+     */
+    id: 'shabbatnight', name: 'שבת — ליל ירושלים בכסף', picture: '/new-shul-assets/room-shabbat-night.webp', theme: 'navy',
+    ink: '#f1f4fa', accent: '#e4e9f3', board: 'transparent', frame: 'transparent', heavy: true,
+    panels: [
+      { key: 'prayers', name: 'זמני תפילה', rect: [69, 19.3, 27.4, 42], binding: 'prayers', shape: 'rectangle', byPrayer: true, size: 3.2, head: 8.6, heading: { size: 4 }, instead: [{ binding: 'shabbatDay', name: 'שבת קודש' }] },
+      { key: 'notices', name: 'הודעות הקהילה', rect: [35.2, 19.3, 29.6, 42], binding: 'announcements', shape: 'rectangle', size: 3, head: 8.6, heading: { size: 4 }, instead: [{ binding: 'occasionText', name: 'לכבוד השבת' }] },
+      { key: 'lessons', name: 'שיעורי תורה', rect: [3.8, 19.3, 27, 42], binding: 'lessons', shape: 'rectangle', rows: 4, size: 2.9, head: 8.6, align: 'right', heading: { size: 4 }, instead: [{ binding: 'dafYomi', name: 'הלימוד היומי' }] },
+    ],
+    free: [
+      { key: 'title', name: 'שבת שלום ומבורך', rect: [28, 3.6, 44, 10.4], text: 'שבת שלום ומבורך', size: 8.4, font: 'frank', shadow: true, wrap: false },
+      { key: 'in', name: 'כניסת השבת', rect: [57.4, 86.4, 23.8, 8], binding: 'shabbatIn', size: 3.4, shadow: true },
+      { key: 'out', name: 'צאת השבת', rect: [31.6, 86.4, 21.8, 8], binding: 'shabbatOut', size: 3.4, shadow: true },
+    ],
+  },
+  {
+    /*
      * The fast of the tenth of Tevet (17.12.2026, after the gabbai's own
      * picture): Jerusalem and the Temple at dusk under a marble arch, and
      * three panels of parchment between gilded columns - when the fast begins
@@ -499,19 +544,21 @@ function make(r: Room): SavedDesign {
     const group = `c_room_${r.id}_${p.key}`;
     const [x, y, w, h] = p.rect;
     const size = p.size ?? 2.4;
+    const others = p.instead ?? (p.turns ? [p.turns] : []);
+    const empties = p.instead ? 'instead' as const : 'skip' as const;
     containers.push({ id: group, name: p.name, parent: null, ...(p.shape ? { shape: p.shape } : {}) });
     el(`${p.key}_fill`, 'box', `מילוי ${p.name}`, p.rect, { group, fill: p.plaque?.board ?? r.board, color: 'transparent', ...(p.shape ? { shape: p.shape } : {}) });
     el(`${p.key}_frame`, 'frame', `מסגרת ${p.name}`, p.rect, { group, color: p.plaque?.frame ?? r.frame ?? r.accent, ...(p.shape ? { shape: p.shape } : {}) });
     // An arch's top is its curve: the words begin under it.
     const top = p.shape === 'arch' ? h * 0.2 : 0;
-    if (!p.bare) el(`${p.key}_heading`, 'text', `כותרת ${p.name}`, [x + 1.5, y + top + 1.5, w - 3, 4.5], { group, text: p.name, color: r.accent, fontSize: p.head ? 4.4 : size + 0.8, ...(p.turns ? { alternates: [p.binding, p.turns.binding], alternateTexts: [p.name, p.turns.name], alternateSeconds: 20 } : {}) });
+    if (!p.bare) el(`${p.key}_heading`, 'text', `כותרת ${p.name}`, [x + 1.5, y + top + 1.5, w - 3, 4.5], { group, text: p.name, color: p.heading?.color ?? r.accent, fontSize: p.heading?.size ?? (p.head ? 4.4 : size + 0.8), ...(p.heading?.color ? { shadow: true } : {}), ...(others.length ? { alternates: [p.binding, ...others.map((o) => o.binding)], alternateTexts: [p.name, ...others.map((o) => o.name)], alternateSeconds: 20, empties } : {}) });
     const head = p.head ?? (p.bare ? 1 : top + 6.5);
     el(`${p.key}_content`, 'text', `תוכן ${p.name}`, [x + 1.8, y + head, w - 3.6, h - head - 1.5], {
       group, binding: p.binding, text: '', fontSize: size,
       ...(p.rows ? { rowsPerPage: p.rows } : {}),
       ...(p.byPrayer ? { byPrayer: true } : {}),
       ...(p.mark ? { nextMark: { shape: 'fill', color: p.mark, alpha: 0.5 } } : {}),
-      ...(p.turns ? { alternates: [p.turns.binding], alternateSeconds: 20 } : {}),
+      ...(others.length ? { alternates: others.map((o) => o.binding), alternateSeconds: 20, empties } : {}),
       ...(p.binding === 'zmanim' ? { zmanKeys: [...ZMAN_DISPLAY_KEYS] } : {}),
       ...(p.wrap ? { wrap: true } : {}),
       ...(p.align ? { align: p.align } : {}),

@@ -1,0 +1,77 @@
+/** The two Shabbat rooms of 17.12.2026: offered among Shabbat's kits, and with something of the day where the synagogue wrote nothing. */
+import { existsSync } from "node:fs";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { zmanimFor } from "@community/lib/minyan-time";
+import { boardConfig } from "./boardConfig";
+import { catalogCategory } from "./catalogCategories";
+import { DEFAULT_TV_CONFIG, normalizeTvConfig } from "./config";
+import { readOccasions } from "./occasions";
+import { remoteKitsNow } from "./remoteKits";
+import { ROOM_DESIGNS } from "./roomDesigns";
+import { TvBoard } from "./TvBoard";
+import { buildSlides, type BoardData } from "./useBoardData";
+
+afterEach(cleanup);
+const IDS = ["d_room_shabbatsky", "d_room_shabbatnight"];
+const minyan = (id: string, day: string, prayer: string, label: string, at: string) =>
+  ({ id, prayer, label, day_type: day, category_id: null, time_mode: "fixed", fixed_time: at, relative_to: null, offset_minutes: 0, active: true, active_from: null, active_until: null, note: "", room: "", sort_order: 1 }) as never;
+const data = (minyanim: unknown[], announcements: unknown[] = []): BoardData => ({
+  settings: null, categories: [], overrides: [], announcements: announcements as never, minyanim: minyanim as never, shiurim: [],
+  stale: false, anyLoaded: true, sync: { status: "live", lastSyncedAt: null },
+});
+const draw = (design: string, d: BoardData, at: Date) => {
+  const raw = normalizeTvConfig({ ...structuredClone(DEFAULT_TV_CONFIG), screenLayout: "composition" });
+  const base = normalizeTvConfig({ ...raw, occasions: readOccasions(raw).map((o) => (o.id === "shabbat" ? { ...o, design } : o)) });
+  const zmanim = zmanimFor(at, null);
+  const slides = buildSlides(d, base, at, zmanim);
+  const config = boardConfig(base, { deviceClass: "tv", now: at, settings: null, slideId: slides[0].id });
+  return render(<TvBoard data={d} config={config} now={at} zmanim={zmanim} slides={slides} index={0} cycle={0} progress={0} paused={false} />).container;
+};
+const friday = new Date("2026-12-18T20:00:00+02:00"), shabbat = new Date("2026-12-19T10:00:00+02:00");
+const box = (c: HTMLElement, b: string) => c.querySelector<HTMLElement>(`[data-content-binding="${b}"]`);
+
+describe("the Shabbat rooms", () => {
+  it("are offered for Shabbat, in the editor and from the remote", () => {
+    const config = normalizeTvConfig({});
+    const offered = remoteKitsNow(config, readOccasions(config).find((o) => o.id === "shabbat")!, []).kits.map((k) => k.id);
+    for (const id of IDS) {
+      const kit = ROOM_DESIGNS.find((d) => d.id === id)!;
+      expect(catalogCategory(kit)).toBe("שבת");
+      expect(offered).toContain(id);
+      expect(existsSync(`public${kit.values.elements![0].image}`)).toBe(true);
+      expect(existsSync(`public/new-shul-assets/thumbs/${id}.webp`)).toBe(true);
+    }
+  });
+
+  for (const id of IDS) {
+    it(`${id}: Shabbat's prayers when there are any, else the Shema, the parasha and the haftarah - the heading with them`, () => {
+      const full = draw(id, data([minyan("1", "shabbat", "shacharit", "שחרית שבת", "08:30:00"), minyan("2", "shabbat", "mincha", "מנחה שבת", "16:00:00")]), shabbat);
+      expect(box(full, "prayers")!.textContent).toContain("08:30");
+      expect(full.textContent).toContain("זמני תפילה");
+      expect(box(full, "shabbatDay")).toBeNull();
+      cleanup();
+      const bare = draw(id, data([]), shabbat);
+      expect(box(bare, "prayers")).toBeNull();
+      expect(box(bare, "shabbatDay")!.textContent).toContain("ויגש");
+      expect(bare.textContent).not.toContain("זמני תפילה");
+      expect(bare.textContent).not.toContain("לא הוגדרו");
+      expect(bare.textContent).not.toContain("אין הודעות");
+    });
+  }
+
+  it("on Friday night Friday's morning is not listed, and its Shabbat prayers are", () => {
+    const own = [minyan("1", "friday", "shacharit", "שחרית יום שישי", "08:30:00")];
+    expect(box(draw(IDS[0], data(own), friday), "shabbatDay")).not.toBeNull();
+    cleanup();
+    const eve = box(draw(IDS[0], data([...own, minyan("2", "friday", "arvit", "קבלת שבת", "16:50:00")]), friday), "prayers")!;
+    expect(eve.textContent).toContain("קבלת שבת");
+    expect(eve.textContent).not.toContain("08:30");
+  });
+
+  it("notices take their own place when there are any", () => {
+    const c = draw(IDS[0], data([], [{ id: "n", title: "קידוש", body: "אחרי התפילה", expires_at: null }]), shabbat);
+    expect(box(c, "announcements")!.textContent).toContain("קידוש");
+    expect(c.textContent).toContain("הודעות הקהילה");
+  });
+});
