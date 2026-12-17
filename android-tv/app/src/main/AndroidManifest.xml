@@ -163,6 +163,8 @@
 
     <!-- Which app is the home screen (BoardGuard.isHomeScreen). -->
     <queries>
+        <!-- The private network kept up (BoardGuard.keepPrivateNetworkUp). -->
+        <package android:name="com.tailscale.ipn" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />

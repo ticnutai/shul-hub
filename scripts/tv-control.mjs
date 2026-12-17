@@ -39,6 +39,7 @@
  *   node scripts/tv-control.mjs nosleep                the box never goes to sleep by itself (all its sleep timers, standby, CEC)
  *   node scripts/tv-control.mjs remote [on|off]       commands for the box from the server, from anywhere (see scripts/tv-box.mjs)
  *   node scripts/tv-control.mjs pause [minutes]       the guard that brings the board back lets the box be (default 30; 0 ends it)
+ *   node scripts/tv-control.mjs sysupdates [off|on]   the box's own system updates (its maker's and Google's) only when the owner says so
  *
  * Device: the single device in `adb devices`, or TV_ADB=192.168.33.10:41289.
  * The wireless-debugging port changes when the TV reboots; if nothing is
@@ -102,6 +103,10 @@ const NOSLEEP = [
 ];
 /** Where the box itself remembers what kiosk switched off, for `unkiosk`. */
 const KIOSK_OFF_KEY = "shul_tv_kiosk_off";
+/** The box makers' own system updaters `sysupdates off` switches off (whichever of them the box has). */
+const SYSTEM_UPDATERS = ["com.xiaomi.mitv.updateservice", "com.droidlogic.otaupgrade", "com.amlogic.otaupgrade", "com.android.otaupdate"];
+/** What `sysupdates off` switched off, so that `sysupdates on` gives back exactly that. */
+const SYSUPDATES_OFF_KEY = "shul_tv_sysupdates_off";
 const CDP_PORT = Number(process.env.TV_CDP_PORT || 9222);
 const DEFAULT_APK = "android-tv/app/build/outputs/apk/release/app-release.apk";
 
@@ -605,6 +610,27 @@ const commands = {
     console.log(shell("cmd wifi status 2>/dev/null | head -6 || true"));
     console.log("saved Wi-Fi networks:", shell("cmd wifi list-networks 2>/dev/null | tail -n +2 | head -8 || true") || "(none)");
     console.log(shell("ip -4 addr | grep -E 'inet ' | grep -v 127.0.0 || true"));
+  },
+
+  /**
+   * The box's firmware updates only when the owner says so. The gabbai (17.12.2026): an update from the company
+   * reset the box, and it hangs in the synagogue. Off: Android's "automatic system updates" off (an update that
+   * comes waits for someone to install it), and the maker's own updater switched off. Google's own download lives
+   * inside Play services, which cannot be switched off without breaking the box. `sysupdates on` gives it all back.
+   */
+  async sysupdates(state = "off") {
+    if (state === "on") {
+      const off = (shell(`settings get global ${SYSUPDATES_OFF_KEY}`) || "").split(",").filter((x) => x !== "null" && /^[\w.]+$/.test(x));
+      for (const pkg of off) shell(`pm enable --user 0 ${pkg} 2>&1 || true`);
+      shell(`settings put global ota_disable_automatic_update 0; settings delete global ${SYSUPDATES_OFF_KEY}`);
+      console.log(`system updates are allowed again${off.length ? ` (${off.join(", ")} back on)` : ""}`);
+      return;
+    }
+    const off = SYSTEM_UPDATERS.filter((pkg) => shell(`pm list packages ${pkg}`).split(/\n/).includes(`package:${pkg}`));
+    for (const pkg of off) shell(`pm disable-user --user 0 ${pkg}`);
+    shell(`settings put global ota_disable_automatic_update 1`);
+    if (off.length) shell(`settings put global ${SYSUPDATES_OFF_KEY} ${off.join(",")}`);
+    console.log(`automatic system updates are off${off.length ? `, and ${off.join(", ")} with them` : ""}`);
   },
 
   /** The guard (BoardGuard, app 1.43+) lets the box's own screens be for a while: to set it up by hand. */

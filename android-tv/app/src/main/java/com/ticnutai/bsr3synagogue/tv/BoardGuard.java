@@ -148,6 +148,36 @@ public class BoardGuard extends Service {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    private static final String TAILSCALE = "com.tailscale.ipn";
+    private static long privateNetworkAskedAt = 0;
+
+    /**
+     * The private network the box is reached through from anywhere (Tailscale), kept up. On the Xiaomi box
+     * (17.12.2026) it did not come back after a restart: it starts before the Wi-Fi is there and does not try
+     * again, and the box was out of reach from outside the building. So, once a minute with the home check, when
+     * the box has no tunnel of its own and Tailscale is installed, it is asked to connect - its own documented
+     * intent, the one a person would send by hand. Asked at most every five minutes; a box without it is untouched.
+     */
+    static void keepPrivateNetworkUp(Context context) {
+        try {
+            long now = SystemClock.elapsedRealtime();
+            if (privateNetworkAskedAt != 0 && now - privateNetworkAskedAt < 5 * 60_000L) return;
+            java.util.Enumeration<java.net.NetworkInterface> all = java.net.NetworkInterface.getNetworkInterfaces();
+            while (all != null && all.hasMoreElements()) {
+                java.net.NetworkInterface n = all.nextElement();
+                if (n.getName().startsWith("tun") && n.isUp()) return;
+            }
+            context.getPackageManager().getPackageInfo(TAILSCALE, 0);
+            privateNetworkAskedAt = now;
+            context.sendBroadcast(new Intent("com.tailscale.ipn.CONNECT_VPN").setClassName(TAILSCALE, TAILSCALE + ".IPNReceiver"));
+            Log.i(TAG, "Private network was down: asked Tailscale to connect");
+        } catch (PackageManager.NameNotFoundException notInstalled) {
+            // no private network on this box
+        } catch (Exception e) {
+            Log.w(TAG, "Private network check failed", e);
+        }
+    }
+
     /** Is the board this box's home screen (kiosk)? Only then is the screen the board's alone. */
     static boolean isHomeScreen(Context context) {
         // The home role first: on Google TV (the Xiaomi box, 17.12.2026) the system's own home (launcherx) has to stay
@@ -317,6 +347,7 @@ public class BoardGuard extends Service {
             home = isHomeScreen(this);
             homeCheckedAt = now;
             holdCpu(home);
+            keepPrivateNetworkUp(this);
         }
         // Once the question's window is over, a later one is said again - whatever is in front meanwhile.
         if (!LoopbackAdb.askingToAllow()) allowQuestionSaid = false;
