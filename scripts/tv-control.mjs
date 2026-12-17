@@ -54,7 +54,10 @@ const APP_ID = process.env.TV_APP_ID || "com.ticnutai.bsr3synagogue.tv";
 /** The home screens a TV box comes with, switched off in kiosk mode. */
 // NOT Google TV's setupwraith ("recovery" home): switched off on the Xiaomi box (10.12.2026) it took the box's Wi-Fi
 // with it - the box never joined its network again. The board holds the home role; that is enough.
-const LAUNCHERS = ["com.google.android.tvlauncher", "com.google.android.apps.tv.launcherx", "com.android.tv.launcher"];
+// Nor Google TV's own home (launcherx): with it off, setupwraith's recovery comes up as the home screen at every
+// boot, tries to switch it on again, cannot, and the box never gets past the starting animation (the Xiaomi box,
+// 17.12.2026). It stays on, behind the board, which holds the home role.
+const LAUNCHERS = ["com.google.android.tvlauncher", "com.android.tv.launcher"];
 /**
  * What stays usable on a box that shows only the board (kiosk): the board, the
  * box's settings (the Wi-Fi), and what Android itself needs to run and to
@@ -71,6 +74,8 @@ const KIOSK_KEEP = [
   /^com\.android\.tv\.settings$/, /^com\.android\.settings$/, /^com\.google\.android\.tv\.settings/,
   /^com\.android\.vending$/, /^com\.google\.android\.gms$/, /packageinstaller$/, /permissioncontroller$/,
   /webview/, /^com\.android\.systemui$/, /inputmethod|\.ime$|keyboard/,
+  // Google TV's home and its setup-recovery: either one off takes the Xiaomi box's Wi-Fi or its boot (see LAUNCHERS).
+  /^com\.google\.android\.apps\.tv\.launcherx$/, /^com\.google\.android\.tungsten\.setupwraith$/,
 ];
 /**
  * What keeps a box awake (`nosleep`); the same list as the app's BoxShell.KEEP_AWAKE, which applies it
