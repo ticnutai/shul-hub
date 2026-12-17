@@ -13,6 +13,7 @@ import { checkClock } from "./clock";
 import { jerusalemWeekday } from "@community/lib/minyan-time";
 import { lastKnownCommunity, OUTAGE_REASON_LABELS, remoteUnlock, remoteWear, type DeviceLink } from "./device";
 import { ScreenMenu } from "./ScreenMenu";
+import { BoardCommunityPicker } from "./BoardCommunityPicker";
 import { remoteLooks } from "./remoteLooks";
 import { remoteKitsNow, remoteWearChanges, type RemoteKit } from "./remoteKits";
 import { loadSharedCatalog } from "./sharedCatalog";
@@ -232,6 +233,24 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
   const [help, setHelp] = useState(false);
   /** The remote's menu: which synagogue this screen shows, and the theme. */
   const [menuOpen, setMenuOpen] = useState(false);
+  /** The synagogue's name pressed with a finger: every synagogue, to move to another (BoardCommunityPicker). */
+  const [pickerOpen, setPickerOpen] = useState(false);
+  useEffect(() => {
+    if (web) return;
+    // By where the press landed, not by what it landed on: the board's parts do not take the pointer.
+    const onPress = (e: MouseEvent) => {
+      const names = document.querySelectorAll('[data-content-binding="title"], .tv-title');
+      for (const el of names) {
+        const r = el.getBoundingClientRect();
+        if (r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+          setPickerOpen(true);
+          return;
+        }
+      }
+    };
+    document.addEventListener("click", onPress, true);
+    return () => document.removeEventListener("click", onPress, true);
+  }, [web]);
   /** For the native BACK listener, which is registered once and sees no state. */
   const menuOpenRef = useRef(false);
   menuOpenRef.current = menuOpen;
@@ -800,6 +819,12 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
             unlock={web ? undefined : remoteUnlock}
             // Unpaired as the server says it (a pairing code given) - not the moments before the first answer, or offline.
             unpaired={!web && device && !device.approved && device.pairingCode ? device.pairingCode : null}
+          />
+          <BoardCommunityPicker
+            open={pickerOpen}
+            onClose={() => setPickerOpen(false)}
+            current={lastKnownCommunity()?.id ?? null}
+            paired={Boolean(device?.approved)}
           />
           {toast && <div className="tv-toast">{toast}</div>}
           {demoOn && <div className="tv-demo-tag">דוגמת תזכורת · לא אמיתית</div>}

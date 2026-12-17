@@ -4876,3 +4876,13 @@
 .tv-gallery-cell.is-frame-shadow .tv-gallery-pic { box-shadow: 0 2cqh 5cqh rgba(0, 0, 0, 0.75); }
 /* בס״ד and the logo stand in the top corner: the pictures start under them. */
 .tv-gallery.under-corner { padding-top: 12cqh; }
+
+/* The synagogue's name pressed with a finger: the list of every synagogue (BoardCommunityPicker). */
+.tv-picker-backdrop { position: absolute; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(4, 9, 18, 0.72); }
+.tv-picker { width: min(80cqw, 34rem); max-height: 86cqh; overflow: auto; display: flex; flex-direction: column; gap: 1.2cqh; padding: 3cqh 2.4cqw; border-radius: 2cqh; background: #fffaf0; color: #1b2540; box-shadow: 0 2cqh 6cqh rgba(0, 0, 0, 0.5); font-family: "Heebo", "Segoe UI", system-ui, sans-serif; }
+.tv-picker-title { font-size: 4.2cqh; font-weight: 800; text-align: center; margin-bottom: 0.6cqh; }
+.tv-picker-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 9cqh; padding: 1.4cqh 2cqw; border-radius: 1.4cqh; border: 0.2cqh solid #d8cfba; background: #fff; font: inherit; font-size: 4cqh; font-weight: 700; color: inherit; text-align: right; cursor: pointer; }
+.tv-picker-row.is-here { border-color: #c79a3e; background: #fbf1da; }
+.tv-picker-here { color: #a5751f; }
+.tv-picker-note { font-size: 3cqh; text-align: center; color: #5b6478; }
+.tv-picker-close { align-self: center; margin-top: 1cqh; padding: 1.2cqh 4cqw; border-radius: 99px; border: 0; background: #1b2540; color: #fff; font: inherit; font-size: 3.4cqh; font-weight: 700; cursor: pointer; }
