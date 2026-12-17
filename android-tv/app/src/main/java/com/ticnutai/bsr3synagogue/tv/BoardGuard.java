@@ -150,6 +150,18 @@ public class BoardGuard extends Service {
 
     /** Is the board this box's home screen (kiosk)? Only then is the screen the board's alone. */
     static boolean isHomeScreen(Context context) {
+        // The home role first: on Google TV (the Xiaomi box, 17.12.2026) the system's own home (launcherx) has to stay
+        // switched on - with it off the box never gets past its starting animation - and it wins the plain HOME
+        // lookup below even though the board holds the role (tv-control.mjs kiosk). The role is the owner's choice.
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.app.role.RoleManager roles = context.getSystemService(android.app.role.RoleManager.class);
+                if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)
+                        && roles.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) return true;
+            }
+        } catch (Exception ignored) {
+            // fall through to the lookup
+        }
         try {
             Intent homeIntent = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
             ResolveInfo r = context.getPackageManager().resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY);
