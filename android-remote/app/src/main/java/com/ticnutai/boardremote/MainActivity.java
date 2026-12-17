@@ -3,28 +3,32 @@ package com.ticnutai.boardremote;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -35,47 +39,62 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The board remote (17.12.2026): every key of the box's remote on the phone, a live picture of the TV's screen
- * that is touched like the screen itself, typing, and the board's own buttons (the board back, the guard paused,
- * a restart). It speaks to the box directly (BoxLink) - over the private network from anywhere, or over the same
- * Wi-Fi - because the box refuses a phone as a Bluetooth keyboard (tried on the Xiaomi box the same evening).
+ * The board remote (17.12.2026): the TV's screen as large as the phone allows (and, turned on its side, the
+ * whole phone), the remote's ring and keys below it, typing, and the board's own buttons (the board back, its
+ * jump over other screens paused, a restart). It speaks to the box directly (BoxLink) - over the private network
+ * from anywhere, or over the same Wi-Fi - because the box refuses a phone as a Bluetooth keyboard.
  */
 public class MainActivity extends Activity {
 
     private static final String BOARD = "com.ticnutai.bsr3synagogue.tv";
-    private static final int BG = Color.parseColor("#0E1A2B");
-    private static final int KEY = Color.parseColor("#1C3D63");
-    private static final int KEY_DOWN = Color.parseColor("#2B5A8E");
-    private static final int GOLD = Color.parseColor("#D4AF37");
-    private static final int TEXT = Color.parseColor("#F5F1E6");
-    private static final int DIM = Color.parseColor("#9FB3C8");
+    private static final int BG = Color.parseColor("#0B1522");
+    private static final int CARD = Color.parseColor("#14243A");
+    private static final int KEY = Color.parseColor("#1D3352");
+    private static final int GOLD = Color.parseColor("#E2BE55");
+    private static final int TEXT = Color.parseColor("#EEF2F7");
+    private static final int DIM = Color.parseColor("#8DA2BA");
+    private static final int GOOD = Color.parseColor("#4CD38A");
+    private static final int BAD = Color.parseColor("#F08A6E");
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private BoxLink link;
     private SharedPreferences prefs;
     private final List<String[]> boxes = new ArrayList<>();
-    private Spinner boxPicker;
-    private TextView state;
-    private ImageView screen;
-    private TextView screenNote;
+    private int chosen = 0;
+
+    private boolean full = false;
     private boolean live = true;
     private boolean resumed = false;
     private boolean pictureInFlight = false;
+    private Bitmap lastPicture;
+    private String stateText = "";
+    private boolean stateOk = false;
+
+    // The views of the current layout (rebuilt when turning to the whole screen and back).
+    private ImageView screen;
+    private TextView screenNote;
+    private TextView boxName;
+    private TextView stateLine;
+    private View stateDot;
+    private ImageButton liveButton;
+    private LinearLayout typing;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         prefs = getSharedPreferences("remote", MODE_PRIVATE);
         link = new BoxLink(getFilesDir(), (text, ok) -> {
-            state.setText(text);
-            state.setTextColor(ok ? Color.parseColor("#7DDB8E") : Color.parseColor("#F2B8A0"));
+            stateText = text;
+            stateOk = ok;
+            showState();
         });
         loadBoxes();
-        setContentView(build());
-        int chosen = Math.min(prefs.getInt("chosen", 0), boxes.size() - 1);
-        boxPicker.setSelection(Math.max(chosen, 0));
+        chosen = Math.max(0, Math.min(prefs.getInt("chosen", 0), boxes.size() - 1));
+        setContentView(buildPortrait());
+        choose(chosen);
     }
 
     @Override
@@ -95,6 +114,16 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         link.close();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (full) {
+            setFull(false);
+            return;
+        }
+        super.onBackPressed();
     }
 
     // ---- the boxes ----
@@ -127,17 +156,35 @@ public class MainActivity extends Activity {
         prefs.edit().putString("boxes", a.toString()).apply();
     }
 
-    private List<String> boxNames() {
-        List<String> names = new ArrayList<>();
-        for (String[] b : boxes) names.add(b[0]);
-        return names;
+    private void choose(int i) {
+        chosen = i;
+        prefs.edit().putInt("chosen", i).apply();
+        if (boxName != null) boxName.setText(boxes.get(i)[0]);
+        lastPicture = null;
+        if (screen != null) screen.setImageDrawable(null);
+        if (screenNote != null) screenNote.setVisibility(View.VISIBLE);
+        link.target(boxes.get(i)[1]);
     }
 
-    private void refreshPicker(int select) {
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, boxNames());
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        boxPicker.setAdapter(adapter);
-        boxPicker.setSelection(Math.max(0, Math.min(select, boxes.size() - 1)));
+    private void boxMenu() {
+        List<String> items = new ArrayList<>();
+        for (String[] b : boxes) items.add(b[0]);
+        items.add("＋ הוספת קופסה");
+        if (boxes.size() > 1) items.add("הסרת \"" + boxes.get(chosen)[0] + "\" מהרשימה");
+        new AlertDialog.Builder(this)
+            .setTitle("בחירת קופסה")
+            .setItems(items.toArray(new String[0]), (d, which) -> {
+                if (which < boxes.size()) {
+                    choose(which);
+                } else if (which == boxes.size()) {
+                    addBox();
+                } else {
+                    boxes.remove(chosen);
+                    saveBoxes();
+                    choose(0);
+                }
+            })
+            .show();
     }
 
     private void addBox() {
@@ -160,24 +207,7 @@ public class MainActivity extends Activity {
                 if (n.isEmpty() || a.isEmpty()) return;
                 boxes.add(new String[] {n, a});
                 saveBoxes();
-                refreshPicker(boxes.size() - 1);
-            })
-            .setNegativeButton("ביטול", null)
-            .show();
-    }
-
-    private void removeBox() {
-        int i = boxPicker.getSelectedItemPosition();
-        if (i < 0 || i >= boxes.size() || boxes.size() == 1) {
-            toast("זו הקופסה היחידה ברשימה");
-            return;
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("להסיר את \"" + boxes.get(i)[0] + "\" מהרשימה?")
-            .setPositiveButton("הסרה", (d, w) -> {
-                boxes.remove(i);
-                saveBoxes();
-                refreshPicker(0);
+                choose(boxes.size() - 1);
             })
             .setNegativeButton("ביטול", null)
             .show();
@@ -191,10 +221,11 @@ public class MainActivity extends Activity {
         link.picture(b -> {
             pictureInFlight = false;
             if (b != null) {
-                screen.setImageBitmap(b);
-                screenNote.setVisibility(View.GONE);
+                lastPicture = b;
+                if (screen != null) screen.setImageBitmap(b);
+                if (screenNote != null) screenNote.setVisibility(View.GONE);
             }
-            main.postDelayed(this::pictureLoop, b == null ? 3000 : 700);
+            main.postDelayed(this::pictureLoop, b == null ? 3000 : 500);
         });
     }
 
@@ -206,6 +237,30 @@ public class MainActivity extends Activity {
         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         link.run("input tap " + x + " " + y);
         return true;
+    }
+
+    private void setFull(boolean on) {
+        full = on;
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                if (on) {
+                    c.hide(WindowInsets.Type.systemBars());
+                    c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                } else {
+                    c.show(WindowInsets.Type.systemBars());
+                }
+            }
+        }
+        setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        setContentView(on ? buildFull() : buildPortrait());
+        showState();
+    }
+
+    private void toggleLive() {
+        live = !live;
+        if (liveButton != null) liveButton.setImageResource(live ? R.drawable.ic_pause : R.drawable.ic_play);
+        if (live) pictureLoop();
     }
 
     // ---- the keys ----
@@ -235,6 +290,16 @@ public class MainActivity extends Activity {
         toast(minutes > 0 ? "הלוח לא יקפוץ לבד למשך " + minutes + " דקות" : "הלוח חוזר לקפוץ לבד מעל כל דבר");
     }
 
+    private void boardBack() {
+        link.run("input keyevent KEYCODE_WAKEUP; am start -n " + BOARD + "/.MainActivity");
+        toast("הלוח חוזר למסך");
+    }
+
+    private void boxSettings() {
+        pauseGuard(30);
+        link.run("am start -a android.settings.SETTINGS");
+    }
+
     private void restart() {
         new AlertDialog.Builder(this)
             .setTitle("להפעיל מחדש את הקופסה?")
@@ -254,247 +319,348 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ---- the layout ----
+    private void showState() {
+        if (stateDot != null) stateDot.setBackground(oval(stateOk ? GOOD : BAD));
+        if (stateLine != null) {
+            stateLine.setText(stateOk ? "מחובר" : stateText.isEmpty() ? "לא מחובר" : stateText);
+            stateLine.setTextColor(stateOk ? GOOD : BAD);
+        }
+    }
 
-    private View build() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
-        scroll.setFillViewport(true);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        col.setPadding(dp(14), dp(14), dp(14), dp(24));
-        scroll.addView(col);
-        // The phone draws behind its clock line and its buttons line: the remote starts below the one and ends above the other.
-        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+    // ---- the layouts ----
+
+    private View buildPortrait() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
             int top, bottom;
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime());
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
                 top = bars.top;
                 bottom = bars.bottom;
             } else {
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
             }
-            col.setPadding(dp(14), top + dp(10), dp(14), bottom + dp(24));
+            v.setPadding(0, top, 0, bottom);
             return insets;
         });
 
-        TextView title = new TextView(this);
-        title.setText("שלט ללוח");
-        title.setTextColor(GOLD);
-        title.setTextSize(24);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
+        // The head: which box, and whether it answers.
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(16), dp(10), dp(16), dp(10));
+        LinearLayout who = new LinearLayout(this);
+        who.setOrientation(LinearLayout.VERTICAL);
+        TextView app = text("שלט ללוח", 12, GOLD, true);
+        who.addView(app);
+        LinearLayout nameRow = new LinearLayout(this);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        boxName = text(boxes.get(chosen)[0], 19, TEXT, true);
+        nameRow.addView(boxName);
+        ImageView expand = new ImageView(this);
+        expand.setImageResource(R.drawable.ic_expand);
+        expand.setImageTintList(ColorStateList.valueOf(DIM));
+        nameRow.addView(expand, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        who.addView(nameRow);
+        who.setOnClickListener(v -> boxMenu());
+        who.setBackground(ripple(Color.TRANSPARENT, dp(10)));
+        head.addView(who, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout status = new LinearLayout(this);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(10), dp(5), dp(10), dp(5));
+        status.setBackground(rounded(CARD, dp(14)));
+        stateDot = new View(this);
+        status.addView(stateDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+        stateLine = text("", 12, DIM, false);
+        stateLine.setPaddingRelative(dp(7), 0, 0, 0);
+        stateLine.setMaxLines(2);
+        stateLine.setMaxWidth(dp(170));
+        stateLine.setEllipsize(TextUtils.TruncateAt.END);
+        status.addView(stateLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        head.addView(status, statusLp);
+        root.addView(head);
 
-        // The box, and the line's state.
-        LinearLayout pick = row();
-        boxPicker = new Spinner(this);
-        boxPicker.setBackgroundColor(KEY);
-        boxPicker.setPopupBackgroundDrawable(new GradientDrawable() {{ setColor(KEY); }});
-        refreshPicker(0);
-        boxPicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (view instanceof TextView) ((TextView) view).setTextColor(TEXT);
-                prefs.edit().putInt("chosen", position).apply();
-                link.target(boxes.get(position)[1]);
-                screenNote.setVisibility(View.VISIBLE);
-            }
+        // The TV's screen, the whole width of the phone.
+        int width = getResources().getDisplayMetrics().widthPixels;
+        root.addView(screenView(false), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, width * 9 / 16));
 
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {}
-        });
-        pick.addView(boxPicker, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        pick.addView(small("+", v -> addBox()), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        pick.addView(small("−", v -> removeBox()), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        col.addView(pick);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(14), dp(12), dp(14), dp(8));
 
-        state = new TextView(this);
-        state.setTextColor(DIM);
-        state.setTextSize(13);
-        state.setPadding(0, dp(6), 0, dp(6));
-        col.addView(state);
+        // The quick keys.
+        LinearLayout quick = new LinearLayout(this);
+        quick.setGravity(Gravity.CENTER);
+        quick.addView(keyIcon(R.drawable.ic_power, "הדלקה", "KEYCODE_WAKEUP", false), evenly());
+        quick.addView(keyIcon(R.drawable.ic_home, "בית", "KEYCODE_HOME", false), evenly());
+        quick.addView(keyIcon(R.drawable.ic_back, "חזרה", "KEYCODE_BACK", false), evenly());
+        quick.addView(keyIcon(R.drawable.ic_menu, "תפריט", "KEYCODE_MENU", false), evenly());
+        quick.addView(actionIcon(R.drawable.ic_settings, "הגדרות", v -> boxSettings()), evenly());
+        quick.addView(actionIcon(R.drawable.ic_keyboard, "הקלדה", v -> {
+            typing.setVisibility(typing.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+        }), evenly());
+        body.addView(quick);
 
-        // The TV's screen.
+        // Typing, opened by its key.
+        typing = typingRow();
+        typing.setVisibility(View.GONE);
+        body.addView(typing);
+
+        // The ring, between the volume and the board's own keys.
+        LinearLayout middle = new LinearLayout(this);
+        middle.setGravity(Gravity.CENTER);
+        middle.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        middle.setPadding(0, dp(12), 0, dp(6));
+        LinearLayout volume = pill("עוצמה");
+        volume.addView(keyIcon(R.drawable.ic_volume_up, null, "KEYCODE_VOLUME_UP", true), pillItem());
+        volume.addView(keyIcon(R.drawable.ic_volume_off, null, "KEYCODE_VOLUME_MUTE", false), pillItem());
+        volume.addView(keyIcon(R.drawable.ic_volume_down, null, "KEYCODE_VOLUME_DOWN", true), pillItem());
+        middle.addView(volume);
+        DpadView dpad = new DpadView(this, this::key);
+        LinearLayout.LayoutParams dpadLp = new LinearLayout.LayoutParams(dp(196), dp(196));
+        dpadLp.setMargins(dp(18), 0, dp(18), 0);
+        middle.addView(dpad, dpadLp);
+        LinearLayout board = pill("הלוח");
+        board.addView(explained(actionIcon(R.drawable.ic_tv, null, v -> boardBack()), "החזרת הלוח למסך"), pillItem());
+        board.addView(explained(actionIcon(R.drawable.ic_timer_off, null, v -> pauseGuard(30)), "השהיית הקפיצה של הלוח לחצי שעה"), pillItem());
+        board.addView(explained(actionIcon(R.drawable.ic_eye, null, v -> whatIsOn()), "מה מוצג עכשיו על המסך"), pillItem());
+        middle.addView(board);
+        body.addView(middle);
+
+
+        // The rarer ones.
+        LinearLayout rare = new LinearLayout(this);
+        rare.setGravity(Gravity.CENTER);
+        rare.setPadding(0, dp(14), 0, 0);
+        rare.addView(chip(R.drawable.ic_restart, "הפעלה מחדש", v -> restart()));
+        View gap = new View(this);
+        rare.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
+        rare.addView(chip(R.drawable.ic_tv, "הלוח קופץ שוב", v -> pauseGuard(0)));
+        body.addView(rare);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(body);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        showState();
+        return root;
+    }
+
+    /** Turned on its side: the TV's screen over the whole phone, a small see-through remote at its edge. */
+    private View buildFull() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        AspectFrame fit = new AspectFrame(this);
+        fit.addView(screenView(true), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(fit, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setGravity(Gravity.CENTER_HORIZONTAL);
+        side.setPadding(dp(8), dp(10), dp(8), dp(10));
+        side.setBackground(rounded(Color.argb(150, 11, 21, 34), dp(22)));
+        LinearLayout keysRow = new LinearLayout(this);
+        keysRow.addView(keyIcon(R.drawable.ic_back, null, "KEYCODE_BACK", false), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        keysRow.addView(keyIcon(R.drawable.ic_home, null, "KEYCODE_HOME", false), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        keysRow.addView(actionIcon(R.drawable.ic_fullscreen_exit, null, v -> setFull(false)), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        side.addView(keysRow);
+        DpadView dpad = new DpadView(this, this::key);
+        LinearLayout.LayoutParams dpadLp = new LinearLayout.LayoutParams(dp(150), dp(150));
+        dpadLp.setMargins(0, dp(8), 0, 0);
+        side.addView(dpad, dpadLp);
+        FrameLayout.LayoutParams sideLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.BOTTOM);
+        sideLp.setMargins(dp(12), dp(12), dp(16), dp(16));
+        root.addView(side, sideLp);
+        return root;
+    }
+
+    private View screenView(boolean fullScreen) {
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackground(rounded(Color.BLACK, dp(10)));
-        frame.setClipToOutline(true);
+        frame.setBackgroundColor(Color.BLACK);
         screen = new ImageView(this);
         screen.setScaleType(ImageView.ScaleType.FIT_XY);
         screen.setOnTouchListener(this::touchScreen);
+        if (lastPicture != null) screen.setImageBitmap(lastPicture);
         frame.addView(screen, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        screenNote = new TextView(this);
-        screenNote.setText("כאן תופיע תמונה חיה של מסך הטלוויזיה.\nנגיעה בתמונה = נגיעה במסך.");
-        screenNote.setTextColor(DIM);
+        screenNote = text("מתחבר למסך של הטלוויזיה…\nנגיעה בתמונה היא נגיעה במסך עצמו", 13, DIM, false);
         screenNote.setGravity(Gravity.CENTER);
+        screenNote.setVisibility(lastPicture == null ? View.VISIBLE : View.GONE);
         frame.addView(screenNote, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        int width = getResources().getDisplayMetrics().widthPixels - dp(28);
-        col.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, width * 9 / 16));
+        if (!fullScreen) {
+            // On the picture's corner: the live picture stopped or going, and the whole screen.
+            LinearLayout corner = new LinearLayout(this);
+            corner.setPadding(dp(8), dp(8), dp(8), dp(8));
+            liveButton = glassIcon(live ? R.drawable.ic_pause : R.drawable.ic_play, v -> toggleLive());
+            corner.addView(liveButton, new LinearLayout.LayoutParams(dp(38), dp(38)));
+            View gap = new View(this);
+            corner.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
+            corner.addView(glassIcon(R.drawable.ic_fullscreen, v -> setFull(true)), new LinearLayout.LayoutParams(dp(38), dp(38)));
+            frame.addView(corner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT));
+        }
+        return frame;
+    }
 
-        LinearLayout liveRow = row();
-        Button liveButton = small("עצירת התמונה", null);
-        liveButton.setOnClickListener(v -> {
-            live = !live;
-            liveButton.setText(live ? "עצירת התמונה" : "הפעלת התמונה");
-            if (live) pictureLoop();
-        });
-        liveRow.addView(liveButton, weight());
-        liveRow.addView(small("מה על המסך?", v -> whatIsOn()), weight());
-        col.addView(liveRow);
-
-        // Power, home, back, menu.
-        LinearLayout top = row();
-        top.addView(keyButton("הדלקה", "KEYCODE_WAKEUP", false), weight());
-        top.addView(keyButton("⌂ בית", "KEYCODE_HOME", false), weight());
-        top.addView(keyButton("↩ חזרה", "KEYCODE_BACK", false), weight());
-        top.addView(keyButton("☰ תפריט", "KEYCODE_MENU", false), weight());
-        col.addView(top);
-
-        // The ring: arrows and OK. The arrows keep going while held.
-        LinearLayout ring = new LinearLayout(this);
-        ring.setOrientation(LinearLayout.VERTICAL);
-        ring.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        ring.setGravity(Gravity.CENTER_HORIZONTAL);
-        ring.setPadding(0, dp(10), 0, dp(10));
-        int cell = dp(78);
-        ring.addView(ringRow(null, keyButton("▲", "KEYCODE_DPAD_UP", true), null, cell));
-        Button ok = keyButton("אישור", "KEYCODE_DPAD_CENTER", false);
-        ok.setBackground(rounded(GOLD, cell / 2));
-        ok.setTextColor(BG);
-        ring.addView(ringRow(keyButton("◀", "KEYCODE_DPAD_LEFT", true), ok, keyButton("▶", "KEYCODE_DPAD_RIGHT", true), cell));
-        ring.addView(ringRow(null, keyButton("▼", "KEYCODE_DPAD_DOWN", true), null, cell));
-        col.addView(ring);
-
-        // The volume.
-        LinearLayout volume = row();
-        volume.addView(keyButton("🔉 −", "KEYCODE_VOLUME_DOWN", true), weight());
-        volume.addView(keyButton("🔇 השתקה", "KEYCODE_VOLUME_MUTE", false), weight());
-        volume.addView(keyButton("🔊 +", "KEYCODE_VOLUME_UP", true), weight());
-        col.addView(volume);
-
-        // Typing.
-        LinearLayout typing = row();
+    private LinearLayout typingRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, 0);
         EditText field = new EditText(this);
         field.setHint("הקלדה לטלוויזיה (אנגלית ומספרים)");
         field.setHintTextColor(DIM);
         field.setTextColor(TEXT);
+        field.setTextSize(15);
         field.setSingleLine(true);
         field.setTextDirection(View.TEXT_DIRECTION_LTR);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        field.setBackground(rounded(KEY, dp(8)));
-        field.setPadding(dp(10), 0, dp(10), 0);
-        typing.addView(field, new LinearLayout.LayoutParams(0, dp(48), 2f));
-        typing.addView(small("שליחה", v -> sendText(field)), weight());
-        col.addView(typing);
-        LinearLayout edit = row();
-        edit.addView(keyButton("⌫ מחיקה", "KEYCODE_DEL", true), weight());
-        edit.addView(keyButton("↵ אנטר", "KEYCODE_ENTER", false), weight());
-        col.addView(edit);
-
-        // The board's own buttons.
-        TextView boardTitle = new TextView(this);
-        boardTitle.setText("הלוח");
-        boardTitle.setTextColor(GOLD);
-        boardTitle.setTextSize(16);
-        boardTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        boardTitle.setPadding(0, dp(16), 0, dp(4));
-        col.addView(boardTitle);
-        LinearLayout board1 = row();
-        board1.addView(small("החזרת הלוח למסך", v -> link.run("input keyevent KEYCODE_WAKEUP; am start -n " + BOARD + "/.MainActivity")), weight());
-        board1.addView(small("ההגדרות של הקופסה", v -> {
-            pauseGuard(30);
-            link.run("am start -a android.settings.SETTINGS");
-        }), weight());
-        col.addView(board1);
-        LinearLayout board2 = row();
-        board2.addView(small("השהיית הקפיצה של הלוח (30 דק')", v -> pauseGuard(30)), weight());
-        board2.addView(small("הלוח קופץ שוב", v -> pauseGuard(0)), weight());
-        col.addView(board2);
-        LinearLayout board3 = row();
-        board3.addView(small("הפעלה מחדש של הקופסה", v -> restart()), weight());
-        col.addView(board3);
-
-        TextView note = new TextView(this);
-        note.setText("עובד מכל מקום כשהרשת הפרטית דלוקה בטלפון, או כשהטלפון על אותה רשת עם הקופסה. "
-            + "הלוח חוזר לבד למסך אחרי עשר שניות - לפני שנכנסים להגדרות, להשהות את הקפיצה שלו.");
-        note.setTextColor(DIM);
-        note.setTextSize(12);
-        note.setPadding(0, dp(14), 0, 0);
-        col.addView(note);
-        return scroll;
+        field.setBackground(rounded(CARD, dp(22)));
+        field.setPadding(dp(16), 0, dp(16), 0);
+        row.addView(field, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        row.addView(actionIcon(R.drawable.ic_send, null, v -> sendText(field)), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        row.addView(keyIcon(R.drawable.ic_backspace, null, "KEYCODE_DEL", true), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        row.addView(keyIcon(R.drawable.ic_enter, null, "KEYCODE_ENTER", false), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        return row;
     }
 
-    private LinearLayout ringRow(View left, View middle, View right, int cell) {
-        LinearLayout r = new LinearLayout(this);
-        r.setGravity(Gravity.CENTER);
-        for (View v : new View[] {left, middle, right}) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cell, cell);
-            lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-            r.addView(v != null ? v : new View(this), lp);
-        }
-        return r;
-    }
+    // ---- the parts ----
 
-    /** A key of the remote; `repeats`: held down, it keeps going (arrows, volume, delete). */
-    private Button keyButton(String label, String code, boolean repeats) {
-        Button b = small(label, null);
-        b.setTextSize(label.length() <= 2 ? 26 : 15);
+    /** A round key of the remote, with its name under it (or none); `repeats`: held down, it keeps going. */
+    private View keyIcon(int icon, String label, String code, boolean repeats) {
+        View v = iconTile(icon, label);
+        View button = label == null ? v : ((ViewGroup) v).getChildAt(0);
         Runnable[] again = new Runnable[1];
         again[0] = () -> {
             key(code);
             main.postDelayed(again[0], 140);
         };
-        b.setOnTouchListener((v, e) -> {
+        button.setOnTouchListener((b, e) -> {
             switch (e.getAction()) {
                 case MotionEvent.ACTION_DOWN:
-                    v.setPressed(true);
-                    v.getBackground().setTint(KEY_DOWN);
-                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    b.setPressed(true);
+                    b.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                     key(code);
                     if (repeats) main.postDelayed(again[0], 450);
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    v.setPressed(false);
-                    v.getBackground().setTintList(null);
+                    b.setPressed(false);
                     main.removeCallbacks(again[0]);
                     return true;
                 default:
                     return true;
             }
         });
+        return v;
+    }
+
+    private View actionIcon(int icon, String label, View.OnClickListener click) {
+        View v = iconTile(icon, label);
+        View button = label == null ? v : ((ViewGroup) v).getChildAt(0);
+        button.setOnClickListener(b -> {
+            b.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            click.onClick(b);
+        });
+        return v;
+    }
+
+    private View iconTile(int icon, String label) {
+        ImageButton b = new ImageButton(this);
+        b.setImageResource(icon);
+        b.setImageTintList(ColorStateList.valueOf(TEXT));
+        b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        b.setPadding(dp(11), dp(11), dp(11), dp(11));
+        b.setBackground(ripple(KEY, dp(100)));
+        b.setContentDescription(label);
+        if (label == null) return b;
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER_HORIZONTAL);
+        tile.addView(b, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        TextView t = text(label, 11, DIM, false);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(4), 0, 0);
+        tile.addView(t);
+        return tile;
+    }
+
+    /** A key whose name is said on a long press (and to the phone's screen reader). */
+    private View explained(View v, String what) {
+        v.setContentDescription(what);
+        v.setOnLongClickListener(x -> {
+            toast(what);
+            return true;
+        });
+        return v;
+    }
+
+    private ImageButton glassIcon(int icon, View.OnClickListener click) {
+        ImageButton b = new ImageButton(this);
+        b.setImageResource(icon);
+        b.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        b.setPadding(dp(8), dp(8), dp(8), dp(8));
+        b.setBackground(ripple(Color.argb(130, 0, 0, 0), dp(100)));
+        b.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            click.onClick(v);
+        });
         return b;
     }
 
-    private Button small(String label, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextColor(TEXT);
-        b.setTextSize(14);
-        b.setBackground(rounded(KEY, dp(12)));
-        b.setPadding(dp(6), 0, dp(6), 0);
-        if (click != null) {
-            b.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                click.onClick(v);
-            });
-        }
-        return b;
+    private View chip(int icon, String label, View.OnClickListener click) {
+        LinearLayout c = new LinearLayout(this);
+        c.setGravity(Gravity.CENTER_VERTICAL);
+        c.setPadding(dp(14), dp(8), dp(14), dp(8));
+        c.setBackground(ripple(CARD, dp(20)));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setImageTintList(ColorStateList.valueOf(DIM));
+        c.addView(i, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        TextView t = text(label, 13, TEXT, false);
+        t.setPaddingRelative(dp(8), 0, 0, 0);
+        c.addView(t);
+        c.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            click.onClick(v);
+        });
+        return c;
     }
 
-    private LinearLayout row() {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setPadding(0, dp(4), 0, dp(4));
-        return r;
+    private LinearLayout pill(String caption) {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setGravity(Gravity.CENTER_HORIZONTAL);
+        p.setPadding(dp(5), dp(8), dp(5), dp(6));
+        p.setBackground(rounded(CARD, dp(28)));
+        TextView t = text(caption, 11, DIM, false);
+        t.setGravity(Gravity.CENTER);
+        p.addView(t);
+        return p;
     }
 
-    private LinearLayout.LayoutParams weight() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1f);
-        lp.setMargins(dp(4), 0, dp(4), 0);
+    private LinearLayout.LayoutParams pillItem() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        lp.setMargins(0, dp(3), 0, dp(3));
         return lp;
+    }
+
+    private LinearLayout.LayoutParams evenly() {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    }
+
+    private TextView text(String s, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        return t;
+    }
+
+    private Drawable ripple(int color, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(Color.argb(70, 226, 190, 85)), rounded(color, radius), rounded(Color.WHITE, radius));
     }
 
     private GradientDrawable rounded(int color, int radius) {
@@ -504,11 +670,33 @@ public class MainActivity extends Activity {
         return g;
     }
 
+    private GradientDrawable oval(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        return g;
+    }
+
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
     private void toast(String text) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Holds its one child at the TV's own shape (16:9), as large as fits: a touch maps to the screen exactly. */
+    private static final class AspectFrame extends FrameLayout {
+        AspectFrame(android.content.Context c) {
+            super(c);
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int w = MeasureSpec.getSize(widthSpec), h = MeasureSpec.getSize(heightSpec);
+            if (w * 9 > h * 16) w = h * 16 / 9;
+            else h = w * 9 / 16;
+            super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
+        }
     }
 }

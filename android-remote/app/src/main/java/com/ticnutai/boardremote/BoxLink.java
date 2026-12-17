@@ -136,7 +136,7 @@ final class BoxLink {
         try {
             byte[] png = stream.getSource().readByteArray();
             BitmapFactory.Options o = new BitmapFactory.Options();
-            o.inSampleSize = 3;
+            o.inSampleSize = 2;
             return BitmapFactory.decodeByteArray(png, 0, png.length, o);
         } finally {
             try {
