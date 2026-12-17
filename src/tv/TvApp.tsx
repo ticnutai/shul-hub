@@ -831,12 +831,14 @@ export function TvApp({ mode = "device", configOverride = null, exitHref }: TvAp
           {updateText(update.state) && <div className="tv-update-line">{updateText(update.state)}</div>}
 
           {device && !device.approved && device.pairingCode && (
-            <div className="tv-pairing">
+            // Pressed with a finger (a phone): the list of synagogues, to show one without pairing (BoardCommunityPicker).
+            <div className="tv-pairing" onClick={() => setPickerOpen(true)} style={{ pointerEvents: "auto", cursor: "pointer" }}>
               <span className="tv-pairing-label">קוד צימוד</span>
               <span className="tv-pairing-code">
                 {device.pairingCode.slice(0, 3)} {device.pairingCode.slice(3)}
               </span>
               <span className="tv-pairing-hint">אצל הגבאי: תצוגות ← מסכים מחוברים ← צימוד מסך חדש</span>
+              <span className="tv-pairing-hint">בטלפון: לחיצה כאן או על שם בית הכנסת - לבחירת בית כנסת</span>
             </div>
           )}
 
