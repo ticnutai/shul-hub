@@ -25,7 +25,7 @@ import { ClockFace, DashboardStage, DashboardStrip, SplitSide } from "./TvLayout
 import { ClockContext } from "./clockContext";
 import { boardFramePieces, boardFrameVars, pieceHandles } from "./boardFrame";
 import { TvShapes } from "./TvShapes";
-import { holyOccasionOn, type BoardData, type BoardSlide } from "./useBoardData";
+import { holyNow, holyOccasionOn, type BoardData, type BoardSlide } from "./useBoardData";
 import { checkClock } from "./clock";
 import { OccasionCard } from "./OccasionCard";
 import { occasionPagesNow } from "./occasions";
@@ -166,6 +166,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
   const occasionStage = occasionKit ? null : occasionSlide;
   // On Shabbat and festivals the screen already shows its times: no countdowns or pop-ups.
   const shabbatNowOn = holyOccasionOn(slides);
+  const holyToday = shabbatNowOn || holyNow(config, data, now);
   // A line along the bottom of the ordinary screens, for the occasion that asked for one.
   const zmanimOn = useCallback((d: Date) => zmanimFor(d, data.settings), [data.settings]);
   const minuteKey = Math.floor(now.getTime() / 60_000);
@@ -245,13 +246,14 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
   const medallion = layout === "medallion";
   const composition = layout === "composition";
   const ownHeader = illustrated || medallion || composition;
-  const alert = shabbatNowOn ? null : currentZmanAlert(now, zmanim, config.alerts, jerusalemWeekday(now) === 5);
+  const alert = holyToday ? null : currentZmanAlert(now, zmanim, config.alerts, jerusalemWeekday(now) === 5);
   // How the reminders look (config.alerts.look): variables the card, the panel and the strip read.
   const alertIcon = ALERT_ICONS[config.alerts.look.icon];
   const alertVars = useMemo(() => alertLookVars(config.alerts.look), [config.alerts.look]);
 
   // On Shabbat and Yom Tov no telephone and no code to call it (the gabbai of אפי קפיטל, 17.12.2026): the card is off, and its strip with it.
-  const ownSignature = useMemo(() => (shabbatNowOn ? { ...config.signature, card: false } : config.signature), [shabbatNowOn, config.signature]);
+  // On Shabbat and Yom Tov no telephone and no countdowns - by the calendar too, on a festival with no screen of its own.
+  const ownSignature = useMemo(() => (holyToday ? { ...config.signature, card: false } : config.signature), [holyToday, config.signature]);
   // A page with a place of its own for the rabbi's card (rabbiCard) carries no floating card, and makes no room for one.
   const cardInPage = useMemo(() => !gallerySlide && config.elements.some((e) => e.binding === "rabbiCard" && !e.hidden), [config.elements, gallerySlide]);
   // The card in a strip along the foot: the parts of the page drawn a little shorter above it (signature.ts FOOT_STRIP).
@@ -270,7 +272,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
   return (
     <HolyEndMinutesContext.Provider value={holyEndMinutes}>
     <HebrewDayContext.Provider value={hebrewDay}>
-    <DeadlineContext.Provider value={shabbatNowOn ? [] : stagedZmanAlerts(now,zmanim,config.alerts,jerusalemWeekday(now)===5)}>
+    <DeadlineContext.Provider value={holyToday ? [] : stagedZmanAlerts(now,zmanim,config.alerts,jerusalemWeekday(now)===5)}>
     <BoardEditContext.Provider value={edit}>
     <BoardPreviewContext.Provider value={preview}>
       <OverflowContext.Provider value={overflow}>
@@ -325,7 +327,7 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
         {/* Only a board with free elements draws them, or works out their content:
             the zmanim, parasha and daf of every element would otherwise be
             recomputed on each tick of a box that has none. */}
-        {config.elements.length > 0 && !gallerySlide && (config.screenLayout !== 'composition' || composition) && <BoardElements elements={config.elements} signature={signature} foot={strip ? FOOT_STRIP : 0} data={elementData(screenSlides, now, {config: shabbatNowOn ? { ...config, signature: ownSignature } : config, name:data.settings?.name ?? 'בית הכנסת', zmanim, zmanimOn, endMinutes})} />}
+        {config.elements.length > 0 && !gallerySlide && (config.screenLayout !== 'composition' || composition) && <BoardElements elements={config.elements} signature={signature} foot={strip ? FOOT_STRIP : 0} data={elementData(screenSlides, now, {config: holyToday ? { ...config, signature: ownSignature } : config, name:data.settings?.name ?? 'בית הכנסת', zmanim, zmanimOn, endMinutes})} />}
         {!ownHeader && (bars.header || bars.clock || (bars.logo && config.logos.length > 0)) && (
           <TvHeader
             settings={data.settings}

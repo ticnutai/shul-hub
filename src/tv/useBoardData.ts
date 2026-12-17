@@ -505,7 +505,7 @@ const occasionPagesEnd = (config: TvConfig, data: BoardData) =>
  * ובחג" off) stays off then. On a clock that cannot be trusted it is taken as
  * so: that screen is not risked on what may be a Shabbat.
  */
-function holyNow(config: TvConfig, data: BoardData, now: Date): boolean {
+export function holyNow(config: TvConfig, data: BoardData, now: Date): boolean {
   if (!checkClock(now).trusted) return true;
   const endMinutes = occasionPagesEnd(config, data);
   const zmanimOn = (d: Date) => zmanimFor(d, data.settings);

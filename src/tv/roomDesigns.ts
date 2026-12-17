@@ -431,7 +431,7 @@ const ROOMS: Room[] = [
      * community's notices (the shiurim while there are none). Under each
      * heading a gold branch is painted: the content begins below it.
      */
-    id: 'asaratevet', name: 'עשרה בטבת — ירושלים והמקדש', picture: '/new-shul-assets/room-asara-btevet.webp', theme: 'stone',
+    id: 'asaratevet', name: 'צום — ירושלים והמקדש', picture: '/new-shul-assets/room-asara-btevet.webp', theme: 'stone',
     ink: '#35160a', accent: '#35160a', board: 'transparent', frame: 'transparent', heavy: true,
     panels: [
       { key: 'fast', name: 'זמני הצום', rect: [73.4, 43.8, 22, 45.2], binding: 'fast', shape: 'rectangle', size: 3.4, head: 11.2 },
@@ -441,7 +441,8 @@ const ROOMS: Room[] = [
       { key: 'clock', name: 'שעון חי', rect: [66, 16.6, 15, 9.4], binding: 'clock', shape: 'rounded', bare: true, size: 6, plaque: { board: '#fbf2dfeb', frame: '#c2913a' } },
     ],
     free: [
-      { key: 'title', name: 'עשרה בטבת', rect: [32, 0, 36, 10.6], text: 'עשרה בטבת', size: 8.8, font: 'frank', wrap: false },
+      // The fast's own name, from the calendar: the same screen for every fast (the gabbai, 17.12.2026).
+      { key: 'title', name: 'שם הצום', rect: [32, 0, 36, 10.6], binding: 'occasion', size: 8.8, font: 'frank', wrap: false },
       { key: 'subtitle', name: 'יום צום ותפילה', rect: [40.4, 9.6, 19.2, 4], text: 'יום צום ותפילה', size: 3.3, font: 'frank', wrap: false },
       { key: 'walls', name: 'על חומותיך ירושלים', rect: [36.6, 92, 25.8, 6.4], text: 'על חומותיך ירושלים', size: 4.4, font: 'frank', wrap: false },
     ],
