@@ -84,7 +84,10 @@ export function elementData(slides: BoardSlide[], now: Date, context?: {config:T
       if(context?.config.hidden.includes(`minyan:${r.minyan.id}`)) continue;
       if (seen.has(r.minyan.id)) continue; seen.add(r.minyan.id);
       prayers.push([[r.minyan.label || prayerLabel(s.subcategories, r.minyan.prayer), r.note].filter(Boolean).join(' · '), r.cancelled ? 'בוטל' : r.time]);
-      const name = prayerLabel(s.subcategories, r.minyan.prayer), own = kind(r.minyan.label || name);
+      const name = prayerLabel(s.subcategories, r.minyan.prayer);
+      // A name that only says when it is - "מנחה 10 דקות לפני השקיעה", "ערבית: בשקיעה" - is the prayer's own line, its time with the rest.
+      const rest = (r.minyan.label || '').startsWith(name) ? r.minyan.label.slice(name.length) : null;
+      const own = rest !== null && /^\s*:?\s*(\d+\s*דק|ב?שקיעה|ב?צאת|לפני|אחרי)/.test(rest) ? name : kind(r.minyan.label || name);
       const key = own === name || !own ? r.minyan.prayer : `${r.minyan.prayer}|${own}`;
       const group = groups.get(key) ?? { label: key === r.minyan.prayer ? name : own, only: r.minyan.label, times: [] };
       group.times.push({ time: r.time, ...(r.cancelled ? { cancelled: true } : {}) });
