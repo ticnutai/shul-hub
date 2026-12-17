@@ -19,6 +19,18 @@ import { createBreaker } from "./watchdog";
 const FLOOR = 0.45;
 const STEP = 0.05;
 
+/** The smallest letters a line on the wall is still read at, in percents of the board's height. */
+const READABLE = 1.8;
+
+/**
+ * How far a line may be made smaller. A share of its own size stopped large
+ * letters too early: the evening's date ("ז׳ טבת תשפ״ז · אור לח׳ טבת · יום
+ * חמישי") stood at its floor, still easily read, and the day's name was cut
+ * off it (אפי קפיטל, 17.12.2026). So large letters go on down to what is
+ * still read from afar.
+ */
+export const lineFloor = (fontSize: number, floor = FLOOR) => Math.min(floor, READABLE / fontSize);
+
 /**
  * `slack`: how many pixels past its box a line may run before it is made
  * smaller. A line that ends with "..." (FitLabel) is cut by the browser at a
@@ -37,7 +49,8 @@ export function useFitLine<T extends HTMLElement>(key: unknown, slack = 1, floor
       let scale = 1;
       // Across its box, and down it: a line taller than a low box stood out of it (ivory and sapphire layers, 7.12.2026).
       while (scale > floor && (el.scrollWidth - el.clientWidth > slack || el.scrollHeight - el.clientHeight > 1)) {
-        scale = Math.round((scale - STEP) * 100) / 100;
+        // Finer steps for large letters made much smaller: there one step is a sixth of their size.
+        scale = Math.round((scale - (scale > 0.5 ? STEP : STEP / 2.5)) * 100) / 100;
         el.style.setProperty(prop, String(scale));
       }
     };

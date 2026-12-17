@@ -1209,6 +1209,12 @@
   white-space: nowrap;
 }
 
+/* The foot is the rabbi's card's (.tv-signature-strip, its words in the middle): at its left end, half way up the strip (`bottom`, TvBoard). */
+.tv-alert-chip.is-floating.is-beside {
+  left: calc(var(--u) * 2);
+  transform: translateY(50%);
+}
+
 .tv-alert-chip.is-floating b {
   color: var(--al-accent, #f3d27a);
 }

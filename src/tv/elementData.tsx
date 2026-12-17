@@ -3,7 +3,7 @@ import { AutoScroll } from './AutoScroll';
 import { OverflowContext } from './overflowContext';
 import { textLook, turnOf, wraps, type BoardElement, type ElementScroll } from './elements';
 import {useDeadlines, DeadlineCard} from './DeadlineContext';
-import { useFitLine } from './useFitLine';
+import { lineFloor, useFitLine } from './useFitLine';
 import { useFitText } from './useFitText';
 import { useFitList } from './useFitList';
 import { DEFAULT_NEXT_MARK, fadesPast, pastOpacity, inkOn, markAlpha, markColour, nextRow, tint, nextRowStyle, rowPast } from './nextMark';
@@ -354,7 +354,7 @@ const justify = (e: BoardElement) => (e.align && e.align !== 'center' ? e.align 
 
 /** One line, made smaller until it fits across its box. */
 export function FitLine({ binding, text, e, floor }: { binding?: string; text: string; e: BoardElement; floor?: number }) {
-  const ref = useFitLine<HTMLDivElement>(`${text}|${e.font}|${e.weight}|${e.italic}`, 1, floor);
+  const ref = useFitLine<HTMLDivElement>(`${text}|${e.font}|${e.weight}|${e.italic}`, 1, lineFloor(e.fontSize, floor));
   return (
     <div
       ref={ref}

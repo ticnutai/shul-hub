@@ -56,6 +56,18 @@ describe("the reminder's look, on the board", () => {
     expect(container.querySelector(".tv-alert-icon")).toBeNull();
   });
 
+  it("stands beside the rabbi's card in its strip at the foot, never over its telephone", () => {
+    const parts = { ...applyDesign(structuredClone(DEFAULT_TV_CONFIG), PREMIUM_DESIGNS[0]), alerts: pulse().alerts };
+    const chip = (cardPlace: "strip" | "left") => {
+      cleanup();
+      const signature = { ...parts.signature, enabled: true, card: true, phone: "050-0000000", cardPlace };
+      return draw({ ...parts, signature }, 12).container.querySelector<HTMLElement>('[data-testid="floating-deadline"]')!;
+    };
+    expect(chip("strip").classList.contains("is-beside")).toBe(true);
+    expect(chip("strip").style.bottom).toBe("4.5%");
+    expect(chip("left").classList.contains("is-beside")).toBe(false);
+  });
+
   it("shows the small strip at the foot of a board of parts, which has no footer", () => {
     const parts = { ...applyDesign(structuredClone(DEFAULT_TV_CONFIG), PREMIUM_DESIGNS[0]), alerts: pulse().alerts };
     const { container } = draw(parts, 12);

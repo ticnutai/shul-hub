@@ -429,9 +429,10 @@ export function TvBoard({ data, config, now, zmanim, slides, index, cycle, progr
           {!edit.hidden("footer.status") && bars.footer && <SyncStatus data={data} now={now} />}
         </footer>
 
-        {/* A board of parts has no footer for the small strip: it stands at the foot of the board. */}
+        {/* A board of parts has no footer for the small strip: it stands at the foot of the board -
+            beside the rabbi's card when that has a strip there, never over its telephone (17.12.2026). */}
         {composition && alert && (!alert.stage || alert.stage === "strip") && !alert.popup && !bannerShown && (
-          <div className="tv-alert-chip is-floating" data-testid="floating-deadline">
+          <div className={`tv-alert-chip is-floating${strip ? " is-beside" : ""}`} data-testid="floating-deadline" style={strip ? { bottom: `${FOOT_STRIP / 2}%` } : undefined}>
             {alertIcon && <span className="tv-alert-chip-icon">{alertIcon}</span>}
             {alert.label} בעוד <b>{formatCountdown(alert.secondsLeft)}</b>
           </div>
