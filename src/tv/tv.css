@@ -1192,11 +1192,12 @@
 }
 
 /* A board of parts has no footer: the strip stands on its own at the foot of the board. */
+/* In the corner, not the middle: the kits paint their own line there ("על חומותיך ירושלים",
+   "תורה · תפילה · קהילה") and the countdown covered it (18.12.2026). */
 .tv-alert-chip.is-floating {
   position: absolute;
   bottom: calc(var(--u) * 0.8);
-  left: 50%;
-  transform: translateX(-50%);
+  left: calc(var(--u) * 2);
   z-index: 60;
   font-size: calc(var(--fs) * 2.4);
   font-weight: 800;
