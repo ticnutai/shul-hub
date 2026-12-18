@@ -66,8 +66,9 @@ describe("the kit of the tenth of Tevet", () => {
     const evening = draw({ ...d, categories: [own] as never, minyanim: d.minyanim!.map((m) => ({ ...m, category_id: "c", day_type: "custom" })) }, new Date("2026-12-19T19:00:00+02:00"));
     const box = evening.querySelector<HTMLElement>('[data-content-binding="prayers"]')!;
     expect(box.textContent).toContain("16:20");
-    // Tomorrow's: none of them is tonight's next.
-    expect(box.querySelector("[data-next]")).toBeNull();
+    // Tomorrow's, so none of them is over: the first of them is next, as on Friday night (18.12.2026).
+    const times = [...box.querySelectorAll("b")].map((b) => b.textContent!).filter((t) => /^\d{2}:\d{2}$/.test(t)).sort();
+    expect(box.querySelector("[data-next]")?.textContent).toBe(times[0]);
   });
 
   it("shows the shiurim while there are no notices, and the notices in turns when there are - the heading with them", () => {
