@@ -411,10 +411,11 @@ const FRAME_CONTENT: ElementBinding[] = ['prayers', 'lessons', 'zmanim', 'announ
 const LISTS: ElementBinding[] = ['prayers', 'lessons', 'zmanim'];
 
 /** A section's own parts: its one live content, its one heading, and the frame they stand in. */
-function frameParts(all: BoardElement[], ids: string[]) {
+function frameParts(all: BoardElement[], ids: string[], content?: BoardElement) {
   const mine = all.filter(x => ids.includes(x.id));
   const bound = mine.filter(x => x.binding);
-  const headings = mine.filter(x => x.kind === 'text' && !x.binding);
+  // A heading stands above what it heads: words under the content ("ברוכים הבאים" under the parasha) are words of their own.
+  const headings = mine.filter(x => x.kind === 'text' && !x.binding && (!content || x.y + x.height / 2 <= content.y));
   const frames = mine.filter(holds).sort((a, b) => areaOf(b) - areaOf(a));
   return { own: bound.length === 1, heading: headings.length === 1 ? headings[0] : undefined, frame: frames[0] };
 }
@@ -473,10 +474,11 @@ export function setContent(all: BoardElement[], id: string, binding: ElementBind
   // Words written by hand ("שבת שלום") made live: in their own place, size and letters - nothing around them changes.
   if (!e.binding) {
     if (e.kind !== 'text') return all;
+    // Its words are kept (the board does not show them): "טקסט קבוע" brings them back (setFixedText).
     const { alternateTexts: _t, ...plain } = e;
-    return all.map(x => x.id === id ? { ...retarget(plain, binding), text: '' } : x);
+    return all.map(x => x.id === id ? retarget(plain, binding) : x);
   }
-  const { own, heading, frame } = frameParts(all, sectionOf(all, id));
+  const { own, heading, frame } = frameParts(all, sectionOf(all, id), e);
   const content = retarget(e, binding, frame);
   return all.map(x =>
     x.id === e.id ? content
@@ -484,6 +486,30 @@ export function setContent(all: BoardElement[], id: string, binding: ElementBind
     : own && x.id === frame?.id && x.id !== e.id ? { ...x, name: `מסגרת ${BINDING_LABELS[binding]}` }
     : x);
 }
+
+/**
+ * Live content made words written by hand again: the words it had before it
+ * was made live ("שבת שלום"), else the name of what it showed - to write over.
+ */
+export function setFixedText(all: BoardElement[], id: string): BoardElement[] {
+  const e = all.find(x => x.id === id);
+  if (!e?.binding || e.kind !== 'text') return all;
+  const { binding, alternates: _a, alternateSeconds: _s, zmanKeys: _z, rowsPerPage: _r, scroll: _c, ...plain } = e;
+  const text = plain.text.trim() ? plain.text : BINDING_HEADINGS[binding];
+  return all.map(x => x.id === id ? { ...plain, text, name: 'טקסט' } : x);
+}
+
+/**
+ * The live contents by what they are about, as the gabbai looks for them -
+ * the one order of every list where content is chosen.
+ */
+export const BINDING_GROUPS: readonly (readonly [string, readonly ElementBinding[]])[] = [
+  ['פרשה ולימוד', ['parasha', 'dafYomi', 'amudYomi', 'footer', 'shabbatTitle', 'shabbatDay']],
+  ['תפילות, שיעורים וזמנים', ['prayers', 'lessons', 'zmanim', 'seasonal']],
+  ['תאריך ושעה', ['date', 'clock', 'analog']],
+  ['שבת, חג וצום', ['shabbat', 'shabbatTimes', 'shabbatIn', 'shabbatOut', 'fast', 'occasion', 'occasionText', 'occasionPictures', 'chanukiah', 'chanukahNight']],
+  ['בית הכנסת', ['title', 'announcements', 'logos', 'rabbiCard']],
+];
 
 /**
  * A frame that takes turns: its content, then each of these, for `seconds`
@@ -497,7 +523,7 @@ export function setAlternates(all: BoardElement[], id: string, alternates: Eleme
   const content: BoardElement = list.length
     ? { ...e, alternates: list, alternateSeconds: Math.round(Math.max(5, Math.min(300, seconds))) }
     : { ...e, alternates: undefined, alternateSeconds: undefined };
-  const { own, heading } = frameParts(all, sectionOf(all, id));
+  const { own, heading } = frameParts(all, sectionOf(all, id), e);
   return all.map(x => x.id === e.id ? content : own && x.id === heading?.id ? headingFor(x, content) : x);
 }
 
@@ -763,7 +789,7 @@ export function swapContent(all: BoardElement[], aId: string, bId: string): Boar
     };
   };
   const newA = into(a, b), newB = into(b, a);
-  const pa = frameParts(all, sectionOf(all, aId)), pb = frameParts(all, sectionOf(all, bId));
+  const pa = frameParts(all, sectionOf(all, aId), a), pb = frameParts(all, sectionOf(all, bId), b);
   return all.map(x =>
     x.id === aId ? newA
     : x.id === bId ? newB

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { newElement, normalizeElements, moveElements, alignElements, normalizeElementLibrary, exportElementSet, importElementSet, placeSection, sectionOf, sideOf, boundsOf, styledBox, setContent, addContent, addIntoFrame, swapContent, styleSources, withDefaults, readableInk, unreadableParts, liveBox, setAlternates, turnOf, fixedTexts, liveFrames, resizeElements, fitContent, textLook, wraps, type BoardElement } from './elements';
+import { newElement, normalizeElements, moveElements, alignElements, normalizeElementLibrary, exportElementSet, importElementSet, placeSection, sectionOf, sideOf, boundsOf, styledBox, setContent, addContent, addIntoFrame, swapContent, styleSources, withDefaults, readableInk, unreadableParts, liveBox, setAlternates, turnOf, fixedTexts, liveFrames, setFixedText, BINDING_GROUPS, ELEMENT_BINDINGS, resizeElements, fitContent, textLook, wraps, type BoardElement } from './elements';
 import { kitOf, resetToKit } from './kitReset';
 import { BUILTIN_DESIGNS, applyDesign } from './designs';
 import { setSymbol, symbolChoices } from './artSymbols';
@@ -217,12 +217,28 @@ describe('the options of a frame', () => {
     expect(fixed.some(f => /זמני תפילות|שיעורי תורה/.test(f.title))).toBe(false);
     const changed = setContent(written, shalom.e.id, 'parasha');
     const parasha = changed.find(e => e.id === shalom.e.id)!;
-    expect(parasha).toMatchObject({ binding: 'parasha', text: '', x: shalom.e.x, y: shalom.e.y, width: shalom.e.width, color: shalom.e.color });
+    expect(parasha).toMatchObject({ binding: 'parasha', text: 'שבת שלום', x: shalom.e.x, y: shalom.e.y, width: shalom.e.width, color: shalom.e.color });
     // Nothing else on the board moved or was renamed - "ברוכים הבאים" under it stays.
     expect(changed.filter(e => e.id !== shalom.e.id)).toEqual(written.filter(e => e.id !== shalom.e.id));
     // Now a frame of live content, that can take turns with the daf yomi.
     expect(liveFrames(changed).some(f => f.e.id === shalom.e.id)).toBe(true);
-    expect(setAlternates(changed, shalom.e.id, ['dafYomi'], 20).find(e => e.id === shalom.e.id)!.alternates).toEqual(['dafYomi']);
+    const turns = setAlternates(changed, shalom.e.id, ['dafYomi'], 20);
+    expect(turns.find(e => e.id === shalom.e.id)!.alternates).toEqual(['dafYomi']);
+    // "ברוכים הבאים" under it is no heading of it: its words stay.
+    expect(turns.filter(e => e.id !== shalom.e.id)).toEqual(written.filter(e => e.id !== shalom.e.id));
+    // "טקסט קבוע": the words written by hand again, the turns gone with the live content.
+    const back = setFixedText(turns, shalom.e.id).find(e => e.id === shalom.e.id)!;
+    expect(back).toMatchObject({ text: 'שבת שלום', x: shalom.e.x, y: shalom.e.y });
+    expect(back.binding).toBeUndefined();
+    expect(back.alternates).toBeUndefined();
+    // Live content that never had words of its own gets its name, to write over.
+    const daf = byBinding(ivory, 'parasha');
+    expect(setFixedText(ivory, daf.id).find(e => e.id === daf.id)!.text).toBe('פרשת השבוע');
+  });
+
+  it('lists every live content once, by what it is about', () => {
+    const listed = BINDING_GROUPS.flatMap(([, list]) => list);
+    expect([...listed].sort()).toEqual([...ELEMENT_BINDINGS].sort());
   });
 
   it('takes turns, and its heading with it; nothing to take turns with is one content again', () => {

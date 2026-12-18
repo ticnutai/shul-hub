@@ -31,6 +31,7 @@ import {
 import { announcePlace } from './announcePlace';
 import { swapContent } from '@/tv/elements';
 import { Folded, SubPart } from './Parts';
+import { BindingOptions } from './ContentChoice';
 import { Notice, itemChipClass } from './Notice';
 import { ChipRemove, HiddenShelf } from './ReadyShelf';
 import { HideToggle, NameForm, SELECT_CLASS, SIDE_BUTTON, SIDE_CHOICES, SPEED_CHOICES, Segments, Stepper, SwitchRow, sideButtonClass } from './editorParts';
@@ -228,7 +229,7 @@ export function PartsContent({ config, onEdit, onManual }: {
           <label className="flex items-center gap-1 text-xs text-muted-foreground">
             מציגה
             <select aria-label={`מה מציגה ${f.title}`} value={f.binding} onChange={ev => change(f, ev.target.value as ElementBinding)} className={SELECT}>
-              {ELEMENT_BINDINGS.map(b => <option key={b} value={b}>{BINDING_LABELS[b]}</option>)}
+              <BindingOptions />
             </select>
           </label>
           {frames.filter(x => !x.e.hidden).length > 1 && (
@@ -259,7 +260,7 @@ export function PartsContent({ config, onEdit, onManual }: {
                   <select aria-label={`הוספת תוכן מתחלף ל${f.title}`} value="" className={SELECT}
                     onChange={ev => ev.target.value && commit(setAlternates(elements, f.e.id, [...turns, ev.target.value as ElementBinding], f.e.alternateSeconds ?? 20), `parts-content:${f.e.id}:turns`)}>
                     <option value="">+ להוסיף…</option>
-                    {ELEMENT_BINDINGS.filter(b => b !== f.binding && !turns.includes(b)).map(b => <option key={b} value={b}>{BINDING_LABELS[b]}</option>)}
+                    <BindingOptions skip={[f.binding, ...turns]} />
                   </select>
                 )}
               </div>

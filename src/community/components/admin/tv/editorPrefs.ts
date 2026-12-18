@@ -23,6 +23,7 @@ export const EDITOR_PREF_KEYS = [
   "tv-slider-layout",
   "tv-part-panel-pos",
   "tv-part-panel-size",
+  "tv-caught-auto",
   EDITOR_NAV_KEY,
   LAYOUT_KEY,
   SIDE_KEY,

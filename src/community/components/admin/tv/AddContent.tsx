@@ -25,6 +25,7 @@ import {
   exportElementSet, fixedTexts, liveFrames, setContent, styleSources, type BoardElement, type ElementBinding, type ElementFont, type SavedElementSet,
 } from '@/tv/elements';
 import { Folded } from './Parts';
+import { BindingOptions } from './ContentChoice';
 import { ColourChoice, ResetButton, SELECT_CLASS } from './editorParts';
 
 type Where = 'new' | 'replace' | 'into';
@@ -107,9 +108,7 @@ export function AddContent({ elements, library, defaults, onCommit, onDefaults }
     <div className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3" data-testid="add-content">
       <select aria-label="איזה תוכן להוסיף" value={what} onChange={e => setWhat(e.target.value)}
         className={`${SELECT_CLASS} w-full`}>
-        <optgroup label="תוכן חי">
-          {ELEMENT_BINDINGS.map(b => <option key={b} value={b}>{BINDING_LABELS[b]}{onBoard.has(b) ? ' (כבר על הלוח)' : ''}</option>)}
-        </optgroup>
+        <BindingOptions marked={onBoard} />
         {library.length > 0 && (
           <optgroup label="החלקים והתיבות שלי">
             {library.map(l => <option key={l.id} value={`box:${l.id}`}>{l.name}</option>)}

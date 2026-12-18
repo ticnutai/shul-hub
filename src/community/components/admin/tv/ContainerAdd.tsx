@@ -12,7 +12,8 @@
 import { useState } from "react";
 import { Plus, Save } from "lucide-react";
 import type { TvConfig } from "@/tv/config";
-import type { BoardElement } from "@/tv/elements";
+import { BINDING_LABELS, type BoardElement, type ElementBinding } from "@/tv/elements";
+import { BindingOptions } from "./ContentChoice";
 import type { InsideKind } from "@/tv/containers";
 import { saveToLibrary } from "./ElementLibrary";
 import { FileButton, useUpload } from "./Upload";
@@ -63,6 +64,12 @@ export function InsideButtons({ name, hasFrame, onAdd }: {
     <span className="flex flex-wrap items-center gap-1" data-testid="inside-buttons">
       {!hasFrame && <button type="button" className={SMALL} aria-label={`מסגרת לתוך ${name}`} onClick={() => onAdd("frame")}><Plus className="size-3.5" aria-hidden /> מסגרת</button>}
       <button type="button" className={SMALL} aria-label={`טקסט לתוך ${name}`} onClick={() => onAdd("text")}><Plus className="size-3.5" aria-hidden /> טקסט</button>
+      {/* Live content inside: the daf yomi under the parasha, in the container's own place. */}
+      <select aria-label={`תוכן שמתעדכן לבד לתוך ${name}`} value="" className={`${SELECT_CLASS} h-7`}
+        onChange={(ev) => ev.target.value && onAdd("text", { binding: ev.target.value as ElementBinding, text: "", name: BINDING_LABELS[ev.target.value as ElementBinding] })}>
+        <option value="">+ תוכן שמתעדכן לבד…</option>
+        <BindingOptions />
+      </select>
       <button type="button" className={SMALL} aria-label={`תיבה לתוך ${name}`} title="לוח קטן בתוך הקונטיינר - לכתוב עליו, או לשים בו תמונה" onClick={() => onAdd("box")}><Plus className="size-3.5" aria-hidden /> תיבה</button>
       <button type="button" className={SMALL} aria-label={`עיטור לתוך ${name}`} onClick={() => onAdd("ornament")}><Plus className="size-3.5" aria-hidden /> עיטור</button>
       <ImagePick label="תמונה" what={`תוך ${name}`} onPick={(p) => onAdd("image", { image: p.url, name: p.name })} />

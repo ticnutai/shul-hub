@@ -31,7 +31,7 @@ test("content added where it is wanted, and the board kept as a kit", async ({ p
   // The daf yomi into the parasha's frame, under it.
   await add.getByLabel("איזה תוכן להוסיף").selectOption("dafYomi");
   await add.getByRole("radio", { name: /בתוך מסגרת קיימת/ }).check();
-  await add.getByLabel("איזו מסגרת").selectOption({ label: "פרשת השבוע (אמצע)" });
+  await add.getByLabel("איזו מסגרת").selectOption({ label: "פרשת השבוע" });
   await add.getByRole("button", { name: "הוספה" }).click();
   await expect(board.locator('[data-content-binding="dafYomi"]')).toHaveCount(1);
   // The amud yomi in a frame of its own: the kit's arch, nothing behind its words.

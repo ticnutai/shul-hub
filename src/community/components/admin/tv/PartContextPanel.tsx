@@ -36,6 +36,8 @@ import { GalleryGrid, GalleryTile } from "./GalleryTile";
 import { NextMarkTools } from "./NextMarkTools";
 import { LiveListTools, liveParts } from "./LiveListTools";
 import { ElementTextTools } from "./ElementTextTools";
+import { ShownHere } from "./ContentChoice";
+import { readStored, writeStored } from "./editorLayout";
 import { marksNext } from "@/tv/nextMark";
 import { ImagePick, InsideButtons, SaveToParts, type Picture } from "./ContainerAdd";
 
@@ -93,6 +95,14 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
       return "list";
     }
   });
+  // Both ways, the gabbai's choice (18.12.2026): opened by itself on every choice on the board, or only from its arrow.
+  const [caughtAuto, setCaughtAutoState] = useState(() => readStored(CAUGHT_AUTO_KEY) !== "off");
+  const caughtAutoRef = useRef(caughtAuto);
+  caughtAutoRef.current = caughtAuto;
+  const setCaughtAuto = (on: boolean) => {
+    setCaughtAutoState(on);
+    writeStored(CAUGHT_AUTO_KEY, on ? "on" : "off");
+  };
   const setCaughtView = (v: "list" | "pics") => {
     setCaughtViewState(v);
     try {
@@ -103,6 +113,8 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
   };
   // Opened by itself on every choice made on the board, when more than one part was caught - not after a choice made in it.
   const caughtCount = useRef(0);
+  // A text clicked itself ("שבת שלום") is what was meant: its panel open at once, "מה מוצג כאן" first - not covered by the list.
+  const meantText = useRef(false);
   const choseFromList = useRef(false);
   const selectionKey = chosen.join(",");
   useEffect(() => {
@@ -111,7 +123,7 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
       choseFromList.current = false;
       return;
     }
-    setCaughtOpen(caughtCount.current > 1);
+    setCaughtOpen(caughtAutoRef.current && caughtCount.current > 1 && !meantText.current);
   }, [selectionKey]);
   /** Where it was dragged to (the window's corner, in pixels), kept for next time; null - its own place. */
   const [moved, setMoved] = useState<{ x: number; y: number } | null>(() => {
@@ -301,6 +313,7 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
   const caughtIds = new Set([...chosen, ...containers.flatMap((c) => c.ids)]);
   const caught = config.elements.filter((e) => caughtIds.has(e.id)).reverse();
   caughtCount.current = caught.length;
+  meantText.current = chosen.length === 1 && first.kind === "text";
   const key = chosen.join(",");
   const many = containers.length > 1;
   const board = containers[0]?.board ?? null;
@@ -314,7 +327,18 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
   const textTab: Tab[] = texts.length ? ["text"] : [];
   // A live list or paragraph chosen (or in the container chosen): its content - rows, turns, seconds, the times shown, where its words come from.
   const live = liveParts(config.elements.filter((e) => chosen.includes(e.id) || (!onlyTexts && own.some((o) => o.id === e.id))));
-  const contentTab: Tab[] = live.length ? ["content"] : [];
+  // What is shown here ("מה מוצג כאן"): the text chosen; else the container's live content, or its words written by hand
+  // ("שבת שלום", "ברוכים הבאים") - each its own line, to make live and back.
+  const pool = chosen.length === 1 && first.kind === "text"
+    ? [first]
+    : config.elements.filter((e) => (chosen.includes(e.id) || own.some((o) => o.id === e.id)) && e.kind === "text" && !e.hidden);
+  const poolLive = pool.filter((e) => e.binding);
+  // A heading above live content ("זמני תפילות") is its title, not words to make live; words under it ("ברוכים הבאים") are.
+  const top = poolLive.length ? Math.min(...poolLive.map((e) => e.y)) : -Infinity;
+  const shownParts = pool.filter((e) => e.binding || (e.text.trim() && e.y + e.height / 2 > top)).filter((e) => !e.locked).sort((a, b) => a.y - b.y).slice(0, 4);
+  const LINES = ["בשורה העליונה", "בשורה השנייה", "בשורה השלישית", "בשורה הרביעית"];
+  const lineOf = (i: number) => (shownParts.length < 2 ? undefined : i === shownParts.length - 1 ? "בשורה התחתונה" : LINES[i]);
+  const contentTab: Tab[] = live.length || shownParts.length ? ["content"] : [];
   const nextTab: Tab[] = lists.length ? ["next"] : [];
   const tabs: Tab[] =
     role === "backdrop"
@@ -325,7 +349,8 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
           ? ["ornament", "add"]
           : ["board", "frame", "shape", ...contentTab, ...textTab, ...(decor ? (["ornament"] as Tab[]) : []), ...nextTab, "add"];
   // A live list clicked opens on its content (the rows and the turns); any other text on its letters.
-  const liveChosen = chosen.length > 0 && chosen.every((id) => live.some((e) => e.id === id));
+  const liveChosen = chosen.length > 0 && chosen.every((id) => live.some((e) => e.id === id) || shownParts.some((e) => e.binding && e.id === id));
+  // Words clicked on the board open on what they show: there they are made live content, or written again.
   const natural: Tab = role === "backdrop" ? "background" : liveChosen ? "content" : onlyTexts || (role === "text" && texts.length) ? tabs.includes("text") ? "text" : tabs[0] : role === "frame" ? "frame" : decor ? "ornament" : tabs[0];
   const tab: Tab = tabFor?.key === key && tabs.includes(tabFor.tab) ? tabFor.tab : natural;
   const title = role === "backdrop" ? "הרקע הראשי" : many ? `${containers.length} קונטיינרים` : decor && !board && !frame ? first.name : containerName(config, own);
@@ -417,6 +442,11 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
                 </button>
               ))}
             </div>
+            <label className="mb-1 flex cursor-pointer items-center gap-1.5 border-b pb-1 text-[11px] text-muted-foreground" data-testid="ctx-caught-auto"
+              title="כשמסומן: הרשימה נפתחת לבד בכל לחיצה על מסגרת בלוח. כשלא מסומן: נפתחת רק בלחיצה על החץ שליד נבחר">
+              <input type="checkbox" checked={caughtAuto} onChange={(ev) => setCaughtAuto(ev.target.checked)} className="size-3.5" />
+              לפתוח לבד בכל בחירה בלוח
+            </label>
             <div className={`max-h-72 overflow-y-auto text-xs ${caughtView === "pics" ? "grid grid-cols-2 gap-1.5" : "flex flex-col"}`}>
               {caught.map((e) => {
                 const on = chosen.length === 1 && chosen[0] === e.id;
@@ -486,6 +516,15 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
         </div>
       )}
 
+      {/* "מה מוצג כאן" first, on the tab a text clicked opens on ("טקסט") and on its content alike. */}
+      {(tab === "content" || (tab === "text" && chosen.length <= shownParts.length + 1)) && shownParts.length > 0 && (
+        <div className="mb-2 space-y-2">
+          {shownParts.map((part, i) => (
+            <ShownHere key={part.id} elements={config.elements} part={part} line={lineOf(i)}
+              onCommit={(next, what) => onEdit(`ctx:${what}:${part.id}`, (c) => ({ ...c, elements: next }))} />
+          ))}
+        </div>
+      )}
       {tab === "text" && (
         <div data-testid="preview-text-tools">
           <ElementTextTools elements={config.elements} ids={texts.map((e) => e.id)} withNextMark={false}
@@ -494,7 +533,7 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
         </div>
       )}
 
-      {tab === "content" && (
+      {tab === "content" && live.length > 0 && (
         <LiveListTools parts={live} config={config}
           onPatch={(id, p, what) => onEdit(`ctx:content:${what}:${id}`, (c) => ({ ...c, elements: c.elements.map((e) => (e.id === id && !e.locked ? { ...e, ...p } : e)) }))} />
       )}
@@ -701,6 +740,8 @@ export function PartContextPanel({ config, onEdit }: { config: TvConfig; onEdit:
 }
 
 const CAUGHT_VIEW_KEY = "tv-caught-view";
+/** Whether the list opens by itself on a choice made on the board ("on", the default), or only from "נבחר" ("off") - the gabbai's account. */
+const CAUGHT_AUTO_KEY = "tv-caught-auto";
 
 /**
  * One part small, as it is on the board right now - its real words and times,
