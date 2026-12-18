@@ -342,11 +342,30 @@ describe("adding content: where it goes, in the kit's look", () => {
     where(/במקום התוכן של מסגרת קיימת/);
     const frame = screen.getByRole("combobox", { name: "איזו מסגרת" }) as HTMLSelectElement;
     const lessons = [...frame.options].find((o) => o.textContent?.startsWith("שיעורי תורה"))!;
-    expect(lessons.textContent).toContain("(ימין)");
+    expect((lessons.parentElement as HTMLOptGroupElement).label).toBe("בצד ימין");
     fireEvent.change(frame, { target: { value: lessons.value } });
     fireEvent.click(screen.getByRole("button", { name: "הוספה" }));
     expect(latest.elements).toHaveLength(count);
     expect(latest.elements.find((e) => e.id === lessons.value)!.binding).toBe("dafYomi");
+  });
+
+  it("instead of words written by hand: they are in the list, by their side, and take the content in their place", () => {
+    render(<PartsHarness start={board()} />);
+    const text = latest.elements.find((e) => e.kind === "text" && !e.binding && e.text.trim() && !latest.elements.some((x) => x.binding && sectionOf(latest.elements, e.id).includes(x.id)));
+    expect(text).toBeTruthy();
+    if (!text) return;
+    fireEvent.change(screen.getByRole("combobox", { name: "איזה תוכן להוסיף" }), { target: { value: "parasha" } });
+    where(/במקום התוכן של מסגרת קיימת/);
+    const frame = screen.getByRole("combobox", { name: "איזו מסגרת" }) as HTMLSelectElement;
+    const option = [...frame.options].find((o) => o.value === text.id)!;
+    expect(option.textContent).toContain("טקסט קבוע");
+    fireEvent.change(frame, { target: { value: text.id } });
+    fireEvent.click(screen.getByRole("button", { name: "הוספה" }));
+    expect(latest.elements.find((e) => e.id === text.id)!.binding).toBe("parasha");
+    // Into a frame, beside: only frames of live content.
+    where(/בתוך מסגרת קיימת/);
+    const into = screen.getByRole("combobox", { name: "איזו מסגרת" }) as HTMLSelectElement;
+    expect([...into.options].some((o) => o.textContent?.includes("טקסט קבוע"))).toBe(false);
   });
 
   it("into a frame, beside what it shows: the daf yomi under the parasha", () => {

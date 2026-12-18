@@ -4,7 +4,8 @@
  *
  *   in a frame of its own   a copy of one of the board's frames (styledBox) -
  *                            a side's arch, or the middle's wide frame
- *   instead of a frame's    that frame shows it now (setContent)
+ *   instead of a frame's    that frame shows it now (setContent) - or
+ *                            words written by hand ("שבת שלום") do
  *   into a frame, beside    under what the frame shows (addIntoFrame)
  *
  * and "התיבות שלי": frames the gabbai kept, put back as they were kept. New
@@ -21,13 +22,15 @@ import { Button } from '@/components/ui/button';
 import { DEFAULT_ELEMENT_DEFAULTS, type ElementDefaults } from '@/tv/config';
 import {
   BINDING_LABELS, ELEMENT_BINDINGS, ELEMENT_FONTS, MAX_ELEMENTS, addContent, withDefaults, readableInk, addIntoFrame, boundsOf, elementId, importElementSet,
-  exportElementSet, liveFrames, setContent, styleSources, type BoardElement, type ElementBinding, type ElementFont, type SavedElementSet,
+  exportElementSet, fixedTexts, liveFrames, setContent, styleSources, type BoardElement, type ElementBinding, type ElementFont, type SavedElementSet,
 } from '@/tv/elements';
 import { Folded } from './Parts';
 import { ColourChoice, ResetButton, SELECT_CLASS } from './editorParts';
 
 type Where = 'new' | 'replace' | 'into';
 const SIDE_NAME = { right: 'ימין', center: 'אמצע', left: 'שמאל' } as const;
+/** The places of the board as the gabbai reads it: right to left. */
+const SIDES = [['right', 'בצד ימין'], ['center', 'באמצע'], ['left', 'בצד שמאל']] as const;
 const SIZES = [[0.85, 'קטן'], [1, 'כמו בערכה'], [1.15, 'גדול'], [1.3, 'גדול מאוד']] as const;
 
 export function AddContent({ elements, library, defaults, onCommit, onDefaults }: {
@@ -45,9 +48,15 @@ export function AddContent({ elements, library, defaults, onCommit, onDefaults }
   const styles = styleSources(elements);
   const [target, setTarget] = useState<string>('');
   const [like, setLike] = useState<string>('');
-  const chosen = frames.find(f => f.e.id === target) ?? frames[0];
+  // What can show the new content: a frame of live content, or - instead of - words written by hand.
+  const targets = [
+    ...frames.map(f => ({ ...f, fixed: false })),
+    ...(where === 'replace' ? fixedTexts(elements).map(f => ({ ...f, fixed: true })) : []),
+  ];
+  const chosen = targets.find(f => f.e.id === target) ?? targets[0];
   const onBoard = new Set(frames.map(f => f.binding));
   const label = (f: (typeof frames)[number]) => `${f.title} (${SIDE_NAME[f.side]})`;
+  const named = (f: (typeof targets)[number]) => f.fixed ? `"${f.title}" (טקסט קבוע)` : f.title;
   const box = what.startsWith('box:') ? library.find(l => `box:${l.id}` === what) : undefined;
   const binding = box ? null : (what as ElementBinding);
 
@@ -75,8 +84,11 @@ export function AddContent({ elements, library, defaults, onCommit, onDefaults }
     }
     if (!chosen) return void toast.error('אין עדיין מסגרות על הלוח - בחרו "מסגרת חדשה".');
     if (where === 'replace') {
+      if (chosen.e.locked) return void toast.error(`"${chosen.title}" נעול. שחררו אותו קודם.`);
       onCommit(setContent(elements, chosen.e.id, binding), `add-content:replace:${chosen.e.id}`, chosen.ids);
-      return void toast.success(`המסגרת "${chosen.title}" מציגה עכשיו ${name}.`);
+      return void toast.success(chosen.fixed
+        ? `במקום "${chosen.title}" מוצג עכשיו ${name}. כדי שיתחלף בתורות עם תוכן נוסף: ברשימת המסגרות, "עוד אפשרויות".`
+        : `המסגרת "${chosen.title}" מציגה עכשיו ${name}.`);
     }
     if (elements.length + 1 > MAX_ELEMENTS) return void toast.error('עד 80 חלקים בלוח');
     if (chosen.e.locked) return void toast.error(`"${chosen.title}" נעול. שחררו אותו קודם.`);
@@ -132,17 +144,29 @@ export function AddContent({ elements, library, defaults, onCommit, onDefaults }
             </label>
           )}
           {where !== 'new' && (
-            frames.length ? (
-              <select aria-label="איזו מסגרת" value={chosen?.e.id ?? ''} onChange={e => setTarget(e.target.value)}
-                className={`${SELECT_CLASS} w-full`}>
-                {frames.map(f => <option key={f.e.id} value={f.e.id}>{label(f)}</option>)}
-              </select>
+            targets.length ? (
+              <>
+                <select aria-label="איזו מסגרת" value={chosen?.e.id ?? ''} onChange={e => setTarget(e.target.value)}
+                  className={`${SELECT_CLASS} w-full`}>
+                  {SIDES.map(([side, name]) => {
+                    const here = targets.filter(f => f.side === side);
+                    return here.length > 0 && (
+                      <optgroup key={side} label={name}>
+                        {here.map(f => <option key={f.e.id} value={f.e.id}>{named(f)}</option>)}
+                      </optgroup>
+                    );
+                  })}
+                </select>
+                {where === 'replace' && chosen?.fixed && (
+                  <Hint>הטקסט יוחלף בתוכן שמתעדכן לבד, באותו מקום ובאותו גופן. אפשר אחר כך לקבוע שיתחלף בתורות עם תוכן נוסף - ברשימת המסגרות, "עוד אפשרויות".</Hint>
+                )}
+              </>
             ) : <p className="text-xs text-muted-foreground">אין עדיין מסגרות עם תוכן על הלוח.</p>
           )}
         </>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" className="h-8" onClick={add} disabled={!box && where !== 'new' && !frames.length}>הוספה</Button>
+        <Button size="sm" className="h-8" onClick={add} disabled={!box && where !== 'new' && !targets.length}>הוספה</Button>
         <InfoTip>בלי רקע מאחורי הטקסט. צבע, גופן ורקע - משנים אחר כך, או קובעים למטה לכל תוכן חדש.</InfoTip>
       </div>
 

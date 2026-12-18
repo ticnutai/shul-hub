@@ -469,7 +469,13 @@ function headingFor(h: BoardElement, content: BoardElement): BoardElement {
  */
 export function setContent(all: BoardElement[], id: string, binding: ElementBinding): BoardElement[] {
   const e = all.find(x => x.id === id);
-  if (!e?.binding || e.binding === binding) return all;
+  if (!e || e.binding === binding) return all;
+  // Words written by hand ("שבת שלום") made live: in their own place, size and letters - nothing around them changes.
+  if (!e.binding) {
+    if (e.kind !== 'text') return all;
+    const { alternateTexts: _t, ...plain } = e;
+    return all.map(x => x.id === id ? { ...retarget(plain, binding), text: '' } : x);
+  }
   const { own, heading, frame } = frameParts(all, sectionOf(all, id));
   const content = retarget(e, binding, frame);
   return all.map(x =>
@@ -706,6 +712,21 @@ export function liveFrames(all: BoardElement[]): LiveFrame[] {
   });
 }
 
+
+/**
+ * Words written on the board by hand - "שבת שלום", "ברוכים הבאים", the line
+ * under the board's name - that live content can take the place of: every
+ * plain text, but the heading of a frame of live content ("זמני תפילות").
+ */
+export interface FixedText { e: BoardElement; ids: string[]; title: string; side: ElementSide }
+export function fixedTexts(all: BoardElement[]): FixedText[] {
+  return all.filter(e => e.kind === 'text' && !e.binding && !e.hidden && e.text.trim()).flatMap(e => {
+    const section = sectionOf(all, e.id);
+    if (all.some(x => section.includes(x.id) && x.binding)) return [];
+    const words = e.text.replace(/\s+/g, ' ').trim();
+    return [{ e, ids: [e.id], title: words.length > 28 ? `${words.slice(0, 27)}…` : words, side: sideOf(e) }];
+  });
+}
 
 /**
  * The frames a new one can be a copy of ("בסגנון של"): every frame drawn on
