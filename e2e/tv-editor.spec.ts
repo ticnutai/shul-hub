@@ -36,6 +36,15 @@ test.describe("TV editor", () => {
    * panel and the line they reach for are not on the board at all.
    */
   async function onDay(page: import("@playwright/test").Page, iso: string) {
+    // The day's own tab for the day the board is set to, not the day the tests happen to run on: on a
+    // Friday the fixture's tab is "יום שישי", and a Thursday of סליחות showed no ימות החול at all (18.12.2026).
+    const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "Asia/Jerusalem" }).format(new Date(iso));
+    const dayKey = weekday === "Fri" ? "friday" : weekday === "Sat" ? "shabbat" : "weekday";
+    await page.route("**/rest/v1/minyan_categories*", (r) =>
+      r.request().method() !== "GET" ? r.fallback() : r.fulfill({ json: [
+        { id: "c1", name: "ימות החול", system_key: dayKey, sort_order: 1, active: true, visible_from: null, visible_until: null },
+        { id: "c2", name: "סליחות", system_key: null, sort_order: 2, active: true, visible_from: null, visible_until: null },
+      ] }));
     await page.addInitScript((t) => { const shift = t - Date.now(); const R = Date; class D extends R { constructor(...a: any[]) { super(...(a.length ? a : [R.now() + shift]) as []); } static now() { return R.now() + shift; } } (globalThis as any).Date = D; }, Date.parse(iso));
     await page.reload();
     await expect(page.locator(".tv-frame .tv-root")).toBeVisible({ timeout: 20_000 });

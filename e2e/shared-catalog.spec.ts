@@ -79,6 +79,8 @@ test('central editor shares categorized themes and parts without changing a boar
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  const original=JSON.parse(JSON.stringify(DEFAULT_TV_CONFIG));
  const server=await serveEditor(page,original);
+ // As served: with the day's occasions the test server adds to a board that has none (b883d2c) - opening changes nothing of it.
+ const served=JSON.parse(JSON.stringify(server.saved()));
  await page.goto('/e2e/harness/editor.html');
  await expect(page.locator('.tv-frame .tv-root').first()).toBeVisible({timeout:30000});
  await page.getByRole('tab',{name:'עיצוב',exact:true}).click();
@@ -86,7 +88,7 @@ test('central editor shares categorized themes and parts without changing a boar
  // The kits in folders by topic: the shared Rosh Chodesh kits in theirs, each once.
  const rc=library.locator('[data-library-folder="topic:ראש חודש"]');
  await expect(rc.locator('[data-design-id^="d_rc_"]')).toHaveCount(15);
- expect(server.writes()).toBe(0);expect(server.saved()).toEqual(original);
+ expect(server.writes()).toBe(0);expect(server.saved()).toEqual(served);
  const ids=await library.locator('[data-design-id]').evaluateAll(els=>els.map(e=>e.getAttribute('data-design-id')));
  expect(new Set(ids).size).toBe(ids.length);
  const card=rc.locator('[data-design-id="d_rc_antique"]');

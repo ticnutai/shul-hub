@@ -109,11 +109,13 @@ const ANNOUNCEMENTS = [
   { id: "a1", title: "שיעור העמוד היומי", body: "כל יום בשעה 16:15", active: true, sort_order: 2, starts_at: null, ends_at: null, image_url: null },
 ];
 
+// Every day (schedule_type, shiurDays.ts): the old "days" field is read no more, and with it no shiur
+// was on the board on any day - the composer's sketch had no shiurim block to move (18.12.2026).
 const SHIURIM = [
-  { id: "s1", title: "דף יומי", teacher: "הרב נתי פורטנוי", time_text: "08:45", days: [0, 1, 2, 3, 4], active: true, sort_order: 1 },
+  { id: "s1", title: "דף יומי", teacher: "הרב נתי פורטנוי", time_text: "08:45", schedule_type: "daily", day_of_week: null, active: true, sort_order: 1 },
   // The one whose page turns over every day, so the board's computed line
   // is exercised rather than only its absence.
-  { id: "s2", title: "עמוד היומי", teacher: "הרב יעקב טננבוים", time_text: "16:15 · חצי שעה", days: [0, 1, 2, 3, 4], active: true, sort_order: 2 },
+  { id: "s2", title: "עמוד היומי", teacher: "הרב יעקב טננבוים", time_text: "16:15 · חצי שעה", schedule_type: "daily", day_of_week: null, active: true, sort_order: 2 },
 ];
 
 /** Answers every request the editor makes, and remembers what it saved. */

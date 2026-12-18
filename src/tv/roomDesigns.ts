@@ -440,8 +440,8 @@ const ROOMS: Room[] = [
       { key: 'fast', name: 'זמני הצום', rect: [73.4, 43.8, 22, 45.2], binding: 'fast', shape: 'rectangle', size: 3.4, head: 11.2 },
       { key: 'prayers', name: 'זמני תפילה', rect: [43.4, 43.8, 25, 45.2], binding: 'prayers', shape: 'rectangle', byPrayer: true, size: 3.2, head: 11.2, mark: '#dca63a' },
       { key: 'notices', name: 'הודעות הקהילה', rect: [4.7, 43.8, 33.8, 45.2], binding: 'announcements', shape: 'rectangle', rows: 4, size: 2.8, head: 11.2, align: 'right', mark: '#dca63a', turns: { binding: 'lessons', name: 'שיעורי תורה' } },
-      // The time, on a small plaque in the open sky beside the Temple.
-      { key: 'clock', name: 'שעון חי', rect: [66, 16.6, 15, 9.4], binding: 'clock', shape: 'rounded', bare: true, size: 6, plaque: { board: '#fbf2dfeb', frame: '#c2913a' } },
+      // The time, on a small plaque in the open sky beside the Temple - its line inside the plaque's inner box (18.12.2026).
+      { key: 'clock', name: 'שעון חי', rect: [66, 16.6, 15, 9.4], binding: 'clock', shape: 'rounded', bare: true, size: 5.6, plaque: { board: '#fbf2dfeb', frame: '#c2913a' } },
     ],
     free: [
       // The fast's own name, from the calendar: the same screen for every fast (the gabbai, 17.12.2026).
